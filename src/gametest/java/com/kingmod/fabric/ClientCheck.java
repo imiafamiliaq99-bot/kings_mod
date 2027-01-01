@@ -17,6 +17,10 @@ public final class ClientCheck implements FabricClientGameTest {
             context.waitTicks(30);
             context.takeScreenshot("01_new_king_and_hud");
             context.waitTicks(80);
+            context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
+            context.waitTicks(20);
+            context.takeScreenshot("02_own_crown");
+            context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
 
             server.runOnServer(s -> {
                 KingGame game = KingMod.game();
@@ -27,12 +31,7 @@ public final class ClientCheck implements FabricClientGameTest {
                 game.abilities().dress(game.human().getUUID(), RoyalItems.JESTER_CAP, 300);
             });
             context.waitTicks(100);
-            context.takeScreenshot("02_human_with_hat_and_regalia");
-
-            context.runOnClient(mc -> mc.options.setCameraType(CameraType.THIRD_PERSON_FRONT));
-            context.waitTicks(20);
-            context.takeScreenshot("03_crown");
-            context.runOnClient(mc -> mc.options.setCameraType(CameraType.FIRST_PERSON));
+            context.takeScreenshot("03_human_with_hat");
 
             server.runOnServer(s -> {
                 KingGame game = KingMod.game();
@@ -49,14 +48,17 @@ public final class ClientCheck implements FabricClientGameTest {
             server.runOnServer(s -> {
                 KingGame game = KingMod.game();
                 game.monarchy().crown(game.human().getUUID());
-                game.events().start(RoyalEvent.REVERSE);
             });
+            context.waitTicks(25);
+            context.takeScreenshot("05_new_king_title");
+            context.waitTicks(80);
+            server.runOnServer(s -> KingMod.game().events().start(RoyalEvent.REVERSE));
             context.waitTicks(60);
             Vec3 before = context.computeOnClient(mc -> mc.player.position());
             context.getInput().holdKeyFor(options -> options.keyUp, 20);
             context.waitTicks(10);
             Vec3 after = context.computeOnClient(mc -> mc.player.position());
-            context.takeScreenshot("05_reverse_day");
+            context.takeScreenshot("06_reverse_day");
             // Взгляд направлен в +Z, значит при обратном управлении Z уменьшается.
             if (!(after.z < before.z - 0.5)) {
                 throw new AssertionError("День наоборот не сработал: z " + before.z + " -> " + after.z);

@@ -121,8 +121,8 @@ final class Events {
             }
         }
         for (ServerPlayer p : all) {
-            p.connection.send(new ClientboundSetTitleTextPacket(Component.literal(event.title)));
-            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("Случайное событие")));
+            p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("СОБЫТИЕ!")));
+            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(event.title)));
             Abilities.sound(p, SoundEvents.VILLAGER_CELEBRATE);
         }
         for (ServerPlayer p : subjects) {

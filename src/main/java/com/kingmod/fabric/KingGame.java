@@ -195,8 +195,8 @@ final class KingGame {
         economy.stipend(config.treasuryStipend(), config.treasuryStipendCap());
         String king = name(current);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("НОВЫЙ КОРОЛЬ: " + king)));
-            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("Да здравствует монарх!")));
+            p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("НОВЫЙ КОРОЛЬ:")));
+            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal(king)));
             p.level().playSound(null, p.getX(), p.getY(), p.getZ(),
                     SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.7f, 1.0f);
         }

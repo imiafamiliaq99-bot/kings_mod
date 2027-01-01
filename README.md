@@ -60,7 +60,12 @@
 | /king human remove | убрать |
 | /king money <сумма> | тестовые монеты себе и в казну |
 
-Не сделано: случайные события, экранный интерфейс, сохранение активных поручений между перезапусками.
+## События и интерфейс
+Панель в левом верхнем углу: король, таймер, монеты, статус, поручение, событие. Ресурсы: /king shop → «Ресурсы».
+Случайные события настраиваются в config/kingmod.properties (eventChance, eventIntervalSeconds, event.<имя>).
+Запуск вручную (оператор): /king event <chickens|reverse|circus|wedding|jubilation|luck|all_servants|king_sick|fan>
+
+Активные поручения между перезапусками не сохраняются.
 
 ## Установка
 Minecraft 26.3, Fabric Loader 0.20.1+, Fabric API. Файл мода и Fabric API нужны в папке mods на сервере и у каждого игрока.
