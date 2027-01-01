@@ -44,6 +44,8 @@ final class Abilities {
     private final Map<UUID, Integer> following = new HashMap<>();
     private final Map<UUID, Integer> orders = new HashMap<>();
     private final Map<UUID, Integer> greeted = new HashMap<>();
+    private final Map<UUID, Integer> bowDeadlines = new HashMap<>();
+    private final Set<UUID> bowedForOrder = new java.util.HashSet<>();
     private final Map<UUID, Boolean> sneaking = new HashMap<>();
     private final Map<UUID, Hat> hats = new HashMap<>();
     private record Title(String text, int until) {}
@@ -113,7 +115,11 @@ final class Abilities {
             nextHorn = now + 30 * 20;
             sound(king, SoundEvents.RAID_HORN.value());
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (p != king) tell(p, "Рог величия! Поклонитесь королю (Shift)!");
+                if (p != king) {
+                    bowDeadlines.put(p.getUUID(), now + 5 * 20);
+                    bowedForOrder.remove(p.getUUID());
+                    tell(p, "Приказ короля: поклонитесь (Shift)! Проверка через 5 секунд.");
+                }
             }
         }
     }
@@ -180,6 +186,27 @@ final class Abilities {
             ServerPlayer rider = server.getPlayerList().getPlayer(ride.rider());
             ServerPlayer mount = server.getPlayerList().getPlayer(ride.mount());
             if (rider == null || mount == null || rider.getVehicle() != mount || now >= ride.until()) stopRide();
+        }
+        Iterator<Map.Entry<UUID, Integer>> bowIterator = bowDeadlines.entrySet().iterator();
+        while (bowIterator.hasNext()) {
+            var order = bowIterator.next();
+            ServerPlayer target = server.getPlayerList().getPlayer(order.getKey());
+            if (target == null || !target.isAlive()) {
+                bowedForOrder.remove(order.getKey());
+                bowIterator.remove();
+                continue;
+            }
+            if (target.isShiftKeyDown()) bowedForOrder.add(order.getKey());
+            if (now >= order.getValue()) {
+                if (!bowedForOrder.contains(order.getKey()) && king != null) {
+                    tell(target, "Вы не поклонились королю. Назначено взыскание.");
+                    KingMod.game().justice().automaticBowFailure(target);
+                } else if (bowedForOrder.contains(order.getKey())) {
+                    tell(target, "Поклон принят. Приказ выполнен.");
+                }
+                bowedForOrder.remove(order.getKey());
+                bowIterator.remove();
+            }
         }
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!p.isAlive() || p.isSpectator()) continue;
@@ -312,6 +339,8 @@ final class Abilities {
         hats.clear();
         confirmedOrders.clear();
         greeted.clear();
+        bowDeadlines.clear();
+        bowedForOrder.clear();
         labels();
     }
 
@@ -323,6 +352,8 @@ final class Abilities {
         orders.remove(id);
         hats.remove(id);
         greeted.remove(id);
+        bowDeadlines.remove(id);
+        bowedForOrder.remove(id);
         sneaking.remove(id);
         String name = p.getGameProfile().name();
         PlayerTeam team = server.getScoreboard().getPlayersTeam(name);
