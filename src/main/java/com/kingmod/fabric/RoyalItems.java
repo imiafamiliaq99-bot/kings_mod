@@ -20,6 +20,7 @@ import net.minecraft.world.item.equipment.Equippable;
 /** Все предметы мода и серверные правила их владения. */
 final class RoyalItems {
     static final Item CROWN = register("crown", "Знак монаршей власти", true);
+    static final Item MENU = register("royal_menu", "ПКМ: открыть магазин, казино и поручения", false);
 
     static final Item LEASH = register("monarch_leash", "ПКМ по игроку: слуга. Shift+ПКМ: оседлать", false);
     static final Item BELL = register("royal_bell", "ПКМ: звонарь. Shift+ПКМ: шут. В воздух: звон", false);
@@ -62,7 +63,7 @@ final class RoyalItems {
 
     static boolean isModItem(ItemStack stack) {
         Item item = stack.getItem();
-        return item == CROWN || REGALIA.contains(item) || HATS.contains(item);
+        return item == CROWN || item == MENU || REGALIA.contains(item) || HATS.contains(item);
     }
 
     /**
@@ -77,7 +78,8 @@ final class RoyalItems {
             ItemStack stack = inventory.getItem(i);
             if (!isModItem(stack)) continue;
             boolean keep;
-            if (stack.is(CROWN)) keep = isKing && stack == head;
+            if (stack.is(MENU)) keep = true;
+            else if (stack.is(CROWN)) keep = isKing && stack == head;
             else if (HATS.contains(stack.getItem())) keep = stack == head && stack.getItem() == hat;
             else keep = isKing && !seen.contains(stack.getItem());
             if (keep) seen.add(stack.getItem());
@@ -85,7 +87,9 @@ final class RoyalItems {
         }
         ItemStack carried = player.containerMenu.getCarried();
         if (isModItem(carried)) {
-            if (isKing && REGALIA.contains(carried.getItem()) && !seen.contains(carried.getItem())) {
+            if (carried.is(MENU)) {
+                // Меню доступно каждому игроку.
+            } else if (isKing && REGALIA.contains(carried.getItem()) && !seen.contains(carried.getItem())) {
                 seen.add(carried.getItem());
             } else {
                 player.containerMenu.setCarried(ItemStack.EMPTY);
@@ -105,6 +109,13 @@ final class RoyalItems {
         } else if (hat != null && player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) {
             player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(hat));
         }
+        // Предмет меню нельзя потерять: выброшенный экземпляр удаляется сервером,
+        // а меню автоматически возвращается в инвентарь владельца.
+        boolean hasMenu = player.containerMenu.getCarried().is(MENU);
+        for (int i = 0; i < inventory.getContainerSize() && !hasMenu; i++) {
+            hasMenu = inventory.getItem(i).is(MENU);
+        }
+        if (!hasMenu) inventory.add(new ItemStack(MENU));
     }
 
     private static void crown(ServerPlayer player) {

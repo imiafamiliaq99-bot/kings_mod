@@ -59,8 +59,25 @@ final class Shop {
     void openResources(ServerPlayer p) {
         Menus.open(p, "Ресурсы: " + game.economy().balance(p.getUUID()) + " МВ", Goods.ALL.stream().map(g -> {
             Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(g.item()));
-            return sale(p, item, g.name() + " ×" + g.count(), g.price(), () -> give(p, new ItemStack(item, g.count())));
+            return new Menus.Button(item, g.name() + " — от " + g.price() + " МВ",
+                    "Выберите количество", () -> openResourceQuantity(p, g, item));
         }).toList());
+    }
+
+    private void openResourceQuantity(ServerPlayer p, Goods goods, Item item) {
+        List<Menus.Button> choices = new ArrayList<>();
+        for (int packs : new int[] {1, 2, 4}) {
+            int count = goods.count() * packs;
+            int price = goods.price() * packs;
+            choices.add(new Menus.Button(item, goods.name() + " ×" + count,
+                    "Цена: " + price + " МВ", () -> {
+                boolean bought = buy(p, goods.name() + " ×" + count, price,
+                        () -> give(p, new ItemStack(item, count)));
+                if (bought) openResources(p);
+                else openResourceQuantity(p, goods, item);
+            }));
+        }
+        Menus.open(p, "Количество: " + goods.name(), choices);
     }
 
     private void openGoods(ServerPlayer p) {

@@ -3,22 +3,23 @@ package com.kingmod.fabric;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.minecraft.world.item.BlockItem;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
+import net.minecraft.world.item.BlockItem;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -35,6 +36,11 @@ public final class KingMod implements ModInitializer {
     /** Для автоматических тестов. */
     static KingGame game() { return instance.game; }
 
+    /** Вызывается mixin-ом до добавления нового существа в мир. */
+    public static boolean isRoyalSpawnBlocked(Entity entity) {
+        return instance != null && instance.game != null && instance.game.decrees().blocksSpawn(entity);
+    }
+
     @Override
     public void onInitialize() {
         instance = this;
@@ -47,7 +53,6 @@ public final class KingMod implements ModInitializer {
                 return InteractionResult.PASS;
             }
             if (!game.monarchy().isKing(king.getUUID())) {
-                // Подданный отдаёт королю предмет по поручению.
                 return game.monarchy().isKing(target.getUUID()) && (game.custom().deliver(king, target) || game.quests().deliver(king, target))
                         ? InteractionResult.SUCCESS : InteractionResult.PASS;
             }
@@ -57,9 +62,14 @@ public final class KingMod implements ModInitializer {
             return InteractionResult.SUCCESS;
         });
         UseItemCallback.EVENT.register((player, level, hand) -> {
-            if (level.isClientSide() || game == null || !(player instanceof ServerPlayer king)
-                    || !game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
+            if (level.isClientSide() || game == null || !(player instanceof ServerPlayer king))
+                return InteractionResult.PASS;
             Item item = king.getItemInHand(hand).getItem();
+            if (item == RoyalItems.MENU) {
+                KingMenus.open(king, game);
+                return InteractionResult.SUCCESS;
+            }
+            if (!game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
             if (item == RoyalItems.DECREE) {
                 game.quests().openFromDecree(king);
                 return InteractionResult.SUCCESS;
@@ -69,7 +79,6 @@ public final class KingMod implements ModInitializer {
             return InteractionResult.SUCCESS;
         });
 
-        // Выброшенные или выпавшие предметы мода исчезают на следующем тике.
         List<Entity> discard = new ArrayList<>();
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof ItemEntity item && RoyalItems.isModItem(item.getItem())) discard.add(entity);
@@ -106,7 +115,12 @@ public final class KingMod implements ModInitializer {
             }
             return !isProtected(entity, source);
         });
-        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> !isProtected(entity, source));
+        ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
+                !isProtected(entity, source) && (game == null || game.decrees().allowDeath(entity, source)));
+
+        PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) ->
+                game == null || !(player instanceof ServerPlayer serverPlayer)
+                        || game.decrees().allowBlockBreak(serverPlayer, state));
 
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
             if (!level.isClientSide() && game != null && player instanceof ServerPlayer p

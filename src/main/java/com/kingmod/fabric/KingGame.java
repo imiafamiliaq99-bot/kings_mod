@@ -36,6 +36,8 @@ final class KingGame {
     private final Justice justice;
     private final CasinoMenu casino;
     private final Events events;
+    private final RoyalDecrees decrees;
+    private final WorldAuthority worldAuthority;
     private Human human;
     private int ticks;
 
@@ -47,7 +49,6 @@ final class KingGame {
         try {
             data = EconomyStore.load(dataFile);
         } catch (IOException e) {
-            // Лучше не стартовать, чем перезаписать балансы пустыми.
             throw new IllegalStateException("Не удалось прочитать " + dataFile, e);
         }
         this.economy = Economy.load(data);
@@ -60,6 +61,8 @@ final class KingGame {
         this.justice = new Justice(this);
         this.casino = new CasinoMenu(this);
         this.events = new Events(this, configProperties());
+        this.decrees = new RoyalDecrees(this, data);
+        this.worldAuthority = new WorldAuthority(this);
     }
 
     Abilities abilities() { return abilities; }
@@ -72,6 +75,8 @@ final class KingGame {
     Custom custom() { return custom; }
     Justice justice() { return justice; }
     CasinoMenu casino() { return casino; }
+    RoyalDecrees decrees() { return decrees; }
+    WorldAuthority worldAuthority() { return worldAuthority; }
 
     ServerPlayer king() {
         return monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
@@ -103,7 +108,6 @@ final class KingGame {
         }
     }
 
-    /** При первом запуске и после обновления дописывает недостающие параметры. */
     private static KingConfig loadConfig() {
         Properties p = configProperties();
         KingConfig d = KingConfig.from(p);
@@ -134,11 +138,22 @@ final class KingGame {
 
     void join(ServerPlayer player) {
         RoyalItems.enforce(player, false, null);
+        boolean hasMenu = false;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            if (player.getInventory().getItem(i).is(RoyalItems.MENU)) {
+                hasMenu = true;
+                break;
+            }
+        }
+        if (!hasMenu && player.getInventory().getFreeSlot() >= 0) {
+            player.getInventory().add(new net.minecraft.world.item.ItemStack(RoyalItems.MENU));
+        }
         monarchy.join(player.getUUID());
     }
 
     void leave(ServerPlayer player) {
         abilities.forget(player);
+        justice.forget(player);
         RoyalItems.enforce(player, false, null);
         monarchy.leave(player.getUUID());
         save();
@@ -158,6 +173,8 @@ final class KingGame {
         justice.tick();
         casino.tick();
         events.tick(king);
+        decrees.tick();
+        worldAuthority.tick();
         if (human != null && !human.isAlive()) removeHuman();
         ticks++;
         if (ticks % 20 == 0) showStatus();
@@ -204,9 +221,9 @@ final class KingGame {
 
     void save() {
         Properties data = economy.save();
-        // Зарезервированные награды не должны пропасть при перезапуске.
         data.setProperty("treasury", Long.toString(economy.treasury() + custom.reserved()));
         data.setProperty("reignId", Long.toString(monarchy.reignId()));
+        decrees.save(data);
         try {
             EconomyStore.save(dataFile, data);
         } catch (IOException e) {

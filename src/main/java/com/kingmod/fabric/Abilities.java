@@ -44,6 +44,8 @@ final class Abilities {
     private final Map<UUID, Integer> following = new HashMap<>();
     private final Map<UUID, Integer> orders = new HashMap<>();
     private final Map<UUID, Integer> greeted = new HashMap<>();
+    private final Map<UUID, Integer> bowDeadlines = new HashMap<>();
+    private final Set<UUID> bowedForOrder = new java.util.HashSet<>();
     private final Map<UUID, Boolean> sneaking = new HashMap<>();
     private final Map<UUID, Hat> hats = new HashMap<>();
     private record Title(String text, int until) {}
@@ -109,11 +111,29 @@ final class Abilities {
         if (item == RoyalItems.BELL && now >= nextUse) {
             nextUse = now + 10;
             sound(king, SoundEvents.BELL_BLOCK);
+        } else if (item == RoyalItems.BELL && now >= nextUse) {
+            nextUse = now + 15 * 20;
+            sound(king, SoundEvents.BELL_BLOCK);
+            int affected = 0;
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (p == king || p.level() != king.level() || p.distanceToSqr(king) > 64) continue;
+                Vec3 away = new Vec3(p.getX() - king.getX(), 0, p.getZ() - king.getZ());
+                if (away.lengthSqr() < 0.01) away = new Vec3(1, 0, 0);
+                away = away.normalize();
+                push(p, new Vec3(away.x * 0.85, 0.38, away.z * 0.85));
+                tell(p, "Королевский звон отбросил вас!");
+                affected++;
+            }
+            tell(king, "Волна королевского звона: задеты игроки — " + affected);
         } else if (item == RoyalItems.HORN && now >= nextHorn) {
             nextHorn = now + 30 * 20;
             sound(king, SoundEvents.RAID_HORN.value());
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (p != king) tell(p, "Рог величия! Поклонитесь королю (Shift)!");
+                if (p != king) {
+                    bowDeadlines.put(p.getUUID(), now + 5 * 20);
+                    bowedForOrder.remove(p.getUUID());
+                    tell(p, "Приказ короля: поклонитесь (Shift)! Проверка через 5 секунд.");
+                }
             }
         }
     }
@@ -129,7 +149,11 @@ final class Abilities {
         }
         Item[] choices = {RoyalItems.JOKE_BUCKET, RoyalItems.JOKE_PUMPKIN, RoyalItems.JOKE_POT};
         hats.put(target.getUUID(), new Hat(choices[random.nextInt(choices.length)], now + HAT_TICKS));
-        tell(target, "Модный приговор вынесен!");
+        Vec3 away = new Vec3(target.getX() - king.getX(), 0, target.getZ() - king.getZ());
+        if (away.lengthSqr() < 0.01) away = new Vec3(1, 0, 0);
+        away = away.normalize();
+        push(target, new Vec3(away.x * 0.65, 0.62, away.z * 0.65));
+        tell(target, "Модный приговор вынесен! Королевская сила отбросила вас.");
     }
 
     private void startRide(ServerPlayer king, ServerPlayer mount) {
@@ -165,7 +189,17 @@ final class Abilities {
     void tick(ServerPlayer king, long reignId) {
         now++;
         following.values().removeIf(until -> until <= now);
-        orders.values().removeIf(until -> until <= now);
+        Iterator<Map.Entry<UUID, Integer>> orderIterator = orders.entrySet().iterator();
+        while (orderIterator.hasNext()) {
+            var entry = orderIterator.next();
+            if (entry.getValue() > now) continue;
+            ServerPlayer target = server.getPlayerList().getPlayer(entry.getKey());
+            if (target != null && king != null) {
+                tell(target, "Срок королевского поручения истёк!");
+                KingMod.game().justice().royalOrderFailure(target);
+            }
+            orderIterator.remove();
+        }
         hats.values().removeIf(h -> h.until() <= now);
         if (pendingMount != null) {
             ServerPlayer mount = server.getPlayerList().getPlayer(pendingMount);
@@ -181,6 +215,27 @@ final class Abilities {
             ServerPlayer mount = server.getPlayerList().getPlayer(ride.mount());
             if (rider == null || mount == null || rider.getVehicle() != mount || now >= ride.until()) stopRide();
         }
+        Iterator<Map.Entry<UUID, Integer>> bowIterator = bowDeadlines.entrySet().iterator();
+        while (bowIterator.hasNext()) {
+            var order = bowIterator.next();
+            ServerPlayer target = server.getPlayerList().getPlayer(order.getKey());
+            if (target == null || !target.isAlive()) {
+                bowedForOrder.remove(order.getKey());
+                bowIterator.remove();
+                continue;
+            }
+            if (target.isShiftKeyDown()) bowedForOrder.add(order.getKey());
+            if (now >= order.getValue()) {
+                if (!bowedForOrder.contains(order.getKey()) && king != null) {
+                    tell(target, "Вы не поклонились королю. Назначено взыскание.");
+                    KingMod.game().justice().automaticBowFailure(target);
+                } else if (bowedForOrder.contains(order.getKey())) {
+                    tell(target, "Поклон принят. Приказ выполнен.");
+                }
+                bowedForOrder.remove(order.getKey());
+                bowIterator.remove();
+            }
+        }
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (!p.isAlive() || p.isSpectator()) continue;
             UUID id = p.getUUID();
@@ -190,8 +245,8 @@ final class Abilities {
                 if (court.has(id, Role.BELL_RINGER)) sound(p, SoundEvents.BELL_BLOCK);
                 if (court.has(id, Role.JESTER)) sound(p, SoundEvents.VILLAGER_CELEBRATE);
             }
-            if (court.has(id, Role.JUMPER) && now % 80 == 0 && p.onGround() && !p.isVehicle()) {
-                push(p, new Vec3(0, 0.55, 0));
+            if (court.has(id, Role.JUMPER) && now % 40 == 0 && p.onGround() && !p.isVehicle()) {
+                push(p, new Vec3(0, 0.78, 0));
             }
             if (king == null || p == king) continue;
             boolean servant = court.has(id, Role.SERVANT);
@@ -312,6 +367,8 @@ final class Abilities {
         hats.clear();
         confirmedOrders.clear();
         greeted.clear();
+        bowDeadlines.clear();
+        bowedForOrder.clear();
         labels();
     }
 
@@ -323,6 +380,8 @@ final class Abilities {
         orders.remove(id);
         hats.remove(id);
         greeted.remove(id);
+        bowDeadlines.remove(id);
+        bowedForOrder.remove(id);
         sneaking.remove(id);
         String name = p.getGameProfile().name();
         PlayerTeam team = server.getScoreboard().getPlayersTeam(name);

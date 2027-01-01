@@ -3,7 +3,8 @@
  "package": "com.kingmod.fabric.mixin",
  "compatibilityLevel": "JAVA_25",
  "mixins": [
-  "RidePlayerMixin"
+  "RidePlayerMixin",
+  "RoyalSpawnMixin"
  ],
  "injectors": {
   "defaultRequire": 1
