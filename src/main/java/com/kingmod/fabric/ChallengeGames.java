@@ -82,7 +82,7 @@ final class ChallengeGames {
         return switch(game) {
             case CHESS, CHECKERS -> boardText();
             case BACKGAMMON -> "Нарды: "+pointsText()+"\nСнято: претендент "+borneOff[0]+"/15, король "+borneOff[1]+"/15. Ход: "+name(turn)+". /king match roll, затем /king match move <от 1-24> <на 1-24|off>.";
-            case PING_PONG -> "Пинг-понг: претендент "+ping[0]+" : "+ping[1]+" король. До 11 очков с разницей 2. Очко: /king match point <challenger|king>.";
+            case PING_PONG -> "Пинг-понг: претендент "+ping[0]+" : "+ping[1]+" король. До 11 очков с разницей 2. Оба подтверждают розыгрыш: /king match point <challenger|king>.";
             case QUIZ -> "Викторина, раунд "+quizRound+"/10. Счёт: претендент "+quizChallenger+" : "+quizKing+" король. Вопрос: "+(question==null?"—":question.text)+" Варианты: "+(question==null?"":String.join(" / ",question.options));
         };
     }
