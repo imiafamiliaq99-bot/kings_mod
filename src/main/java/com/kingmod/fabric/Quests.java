@@ -61,6 +61,10 @@ final class Quests {
             buttons.add(new Menus.Button(ICONS[type.ordinal()], type.title,
                     type.description + " — " + type.reward + " МВ", () -> openTargets(king, type, 0)));
         }
+        buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Своё поручение текстом",
+                "/king task <ник> <награда> <что сделать>", king::closeContainer));
+        buttons.add(new Menus.Button(Items.HOPPER, "Потребовать предмет из руки",
+                "/king need <ник> <количество> <награда>", king::closeContainer));
         Menus.open(king, "Королевские поручения", buttons);
     }
 

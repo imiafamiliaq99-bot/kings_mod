@@ -115,6 +115,44 @@ final class SelfTest {
                     && a.getInventory().countItem(RoyalItems.LEASH) == 0, "бывший король всё потерял");
             check(b.getItemBySlot(EquipmentSlot.HEAD).is(RoyalItems.CROWN), "новый король получил корону");
             check(abilities.role(b.getUUID()).equals("Подданный"), "роли сброшены");
+            // Король теперь b, подданный a.
+            economy.grant(a.getUUID(), 200);
+            economy.grant(b.getUUID(), 200);
+            economy.stipend(200, 100000);
+            long before = economy.balance(a.getUUID());
+            game.custom().text(b, a, 30, "станцевать");
+            game.custom().done(b, a);
+            check(economy.balance(a.getUUID()) == before + 30, "своё поручение текстом");
+            b.getInventory().setSelectedSlot(0);
+            b.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE));
+            game.custom().need(b, a, 5, 20);
+            a.getInventory().setSelectedSlot(0);
+            a.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE, 8));
+            check(game.custom().deliver(a, b) && a.getMainHandItem().getCount() == 3
+                    && economy.balance(a.getUUID()) == before + 50, "своё поручение на предмет");
+            long money = economy.balance(a.getUUID());
+            int payout = game.casino().play(a, com.kingmod.core.Casino.Game.SLOTS, 10);
+            check(payout >= 0 && economy.balance(a.getUUID()) == money - 10 + payout, "ставка в казино");
+        }
+        if (t == 640) {
+            long money = economy.balance(a.getUUID());
+            game.justice().punish(b, a, Justice.Kind.FINE);
+            check(economy.balance(a.getUUID()) == money - 20, "штраф");
+        }
+        if (t == 660) {
+            // Повторное наказание раньше 30 секунд запрещено, поэтому темницу проверяем напрямую.
+            game.justice().jail(a, 30);
+            a.teleportTo(level, a.getX() + 8, 201, a.getZ(), java.util.Set.of(), 0, 0, false);
+        }
+        if (t == 680) {
+            check(game.justice().nearCell(a), "темница возвращает на место");
+            long money = economy.balance(a.getUUID());
+            b.hurtServer(level, b.damageSources().playerAttack(a), 4);
+            check(economy.balance(a.getUUID()) == money - 10, "покушение на короля наказуемо");
+            game.monarchy().crown(a.getUUID());
+        }
+        if (t == 700) {
+            check(!game.justice().jailed(a.getUUID()), "амнистия при смене короля");
             game.save();
             t = 900;
         }

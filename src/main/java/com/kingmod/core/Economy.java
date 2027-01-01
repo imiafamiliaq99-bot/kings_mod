@@ -44,6 +44,24 @@ public final class Economy {
         return true;
     }
 
+    void settle(UUID player, long bet, long payout) {
+        balances.merge(player, payout - bet, Long::sum);
+    }
+
+    public void grant(UUID player, long amount) {
+        if (amount > 0) balances.merge(player, amount, Long::sum);
+    }
+
+    void refundTreasury(long amount) { treasury += amount; }
+
+    /** Штраф в казну. Баланс не уходит в минус; возвращает, сколько снято. */
+    public long fine(UUID player, long amount) {
+        long taken = Math.max(0, Math.min(amount, balance(player)));
+        balances.merge(player, -taken, Long::sum);
+        treasury += taken;
+        return taken;
+    }
+
     public Properties save() {
         Properties p = new Properties();
         p.setProperty("treasury", Long.toString(treasury));

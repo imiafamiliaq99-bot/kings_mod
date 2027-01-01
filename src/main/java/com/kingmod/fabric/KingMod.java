@@ -41,7 +41,7 @@ public final class KingMod implements ModInitializer {
             }
             if (!game.monarchy().isKing(king.getUUID())) {
                 // Подданный отдаёт королю предмет по поручению.
-                return game.monarchy().isKing(target.getUUID()) && game.quests().deliver(king, target)
+                return game.monarchy().isKing(target.getUUID()) && (game.custom().deliver(king, target) || game.quests().deliver(king, target))
                         ? InteractionResult.SUCCESS : InteractionResult.PASS;
             }
             Item item = king.getMainHandItem().getItem();
@@ -92,7 +92,13 @@ public final class KingMod implements ModInitializer {
             if (game != null) game.leave(handler.getPlayer());
         });
 
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> !isProtected(entity, source));
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (game != null && entity instanceof ServerPlayer victim && source.getEntity() instanceof ServerPlayer attacker
+                    && attacker != victim && game.monarchy().isKing(victim.getUUID())) {
+                game.justice().assault(attacker);
+            }
+            return !isProtected(entity, source);
+        });
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> !isProtected(entity, source));
 
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {

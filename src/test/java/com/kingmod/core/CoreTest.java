@@ -81,6 +81,32 @@ public final class CoreTest {
         forced.join(b);
         check(forced.crown(b) && forced.isKing(b) && !forced.crown(UUID.randomUUID()), "назначение короля");
 
+        Economy ce = new Economy();
+        check(Casino.play(ce, a, Casino.Game.COIN, 10, new Random(1)) == null, "без денег не сыграть");
+        ce.grant(a, 100);
+        check(Casino.play(ce, a, Casino.Game.COIN, 51, new Random(1)) == null, "лимит ставки");
+        for (Casino.Game g : Casino.Game.values()) {
+            ce.grant(a, 10_000_000);
+            Random rnd = new Random(7);
+            long back = 0;
+            for (int i = 0; i < 100_000; i++) back += Casino.play(ce, a, g, 10, rnd).payout();
+            check(back < 1_000_000 && back > 750_000, "казино в среднем забирает часть ставки: " + g + " " + back);
+        }
+
+        Economy te = new Economy();
+        RoyalTasks tasks = new RoyalTasks(te);
+        te.stipend(100, 500);
+        check(!tasks.create(a, "x", null, 1, 101, 60), "награда ограничена");
+        check(tasks.create(a, "x", null, 1, 100, 60), "поручение создано");
+        check(te.treasury() == 0 && tasks.reserved() == 100 && !tasks.create(b, "y", null, 1, 1, 60), "резерв казны");
+        check(tasks.complete(a) && !tasks.complete(a) && te.balance(a) == 100, "выплата один раз");
+        te.stipend(40, 500);
+        tasks.create(b, "камень", "minecraft:stone", 3, 40, 1);
+        check(tasks.deliver(b, "minecraft:dirt", 3) == 0 && tasks.deliver(b, "minecraft:stone", 2) == 2, "сдача предметов");
+        for (int i = 0; i < 20; i++) tasks.tick();
+        check(tasks.of(b).isEmpty() && te.treasury() == 40, "просрочка возвращает деньги в казну");
+        check(te.fine(a, 500) == 100 && te.balance(a) == 0 && te.treasury() == 140, "штраф не уводит в минус");
+
         System.out.println("OK: " + checks + " проверок пройдено");
     }
 }

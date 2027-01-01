@@ -276,6 +276,16 @@ final class Abilities {
 
     Court court() { return court; }
 
+    void shame(UUID id, int seconds) {
+        hats.put(id, new Hat(RoyalItems.JOKE_BUCKET, now + seconds * 20));
+        title(id, "Преступник", seconds);
+    }
+
+    void pardon(UUID id) {
+        hats.remove(id);
+        titles.computeIfPresent(id, (k, t) -> t.text().equals("Преступник") ? null : t);
+    }
+
     boolean recentlyUsed() { return now < nextUse; }
 
     void title(UUID id, String text, int seconds) { titles.put(id, new Title(text, now + seconds * 20)); }

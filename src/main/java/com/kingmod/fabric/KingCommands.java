@@ -1,6 +1,7 @@
 package com.kingmod.fabric;
 
 import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import java.util.function.BiConsumer;
 import java.util.function.Supplier;
@@ -31,6 +32,43 @@ final class KingCommands {
                     if (game.monarchy().isKing(p.getUUID())) game.quests().openKingMenu(p);
                     else Abilities.tell(p, "Поручения назначает только король");
                 }))
+                .then(player("casino", games, (game, p) -> game.casino().open(p)))
+                .then(player("judge", games, (game, p) -> game.justice().open(p)))
+                .then(Commands.literal("task").then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("reward", IntegerArgumentType.integer(0, 100))
+                                .then(Commands.argument("text", StringArgumentType.greedyString()).executes(c -> {
+                                    games.get().custom().text(c.getSource().getPlayerOrException(),
+                                            EntityArgument.getPlayer(c, "player"),
+                                            IntegerArgumentType.getInteger(c, "reward"),
+                                            StringArgumentType.getString(c, "text"));
+                                    return 1;
+                                })))))
+                .then(Commands.literal("need").then(Commands.argument("player", EntityArgument.player())
+                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 640))
+                                .then(Commands.argument("reward", IntegerArgumentType.integer(0, 100)).executes(c -> {
+                                    games.get().custom().need(c.getSource().getPlayerOrException(),
+                                            EntityArgument.getPlayer(c, "player"),
+                                            IntegerArgumentType.getInteger(c, "count"),
+                                            IntegerArgumentType.getInteger(c, "reward"));
+                                    return 1;
+                                })))))
+                .then(Commands.literal("done").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                    games.get().custom().done(c.getSource().getPlayerOrException(), EntityArgument.getPlayer(c, "player"));
+                    return 1;
+                })))
+                .then(Commands.literal("cancel").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                    games.get().custom().cancel(c.getSource().getPlayerOrException(), EntityArgument.getPlayer(c, "player"));
+                    return 1;
+                })))
+                .then(Commands.literal("money").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(Commands.argument("amount", IntegerArgumentType.integer(1, 100000)).executes(c -> {
+                            ServerPlayer p = c.getSource().getPlayerOrException();
+                            int amount = IntegerArgumentType.getInteger(c, "amount");
+                            games.get().economy().grant(p.getUUID(), amount);
+                            games.get().economy().stipend(amount, games.get().economy().treasury() + amount);
+                            Abilities.tell(p, "Тестовые деньги: +" + amount + " МВ вам и в казну");
+                            return 1;
+                        })))
                 .then(Commands.literal("announce").then(Commands.argument("text", StringArgumentType.greedyString())
                         .executes(c -> {
                             games.get().shop().announce(c.getSource().getPlayerOrException(),

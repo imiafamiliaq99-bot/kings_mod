@@ -29,6 +29,9 @@ final class KingGame {
     private final Abilities abilities;
     private final Quests quests;
     private final Shop shop;
+    private final Custom custom;
+    private final Justice justice;
+    private final CasinoMenu casino;
     private Human human;
     private int ticks;
 
@@ -49,6 +52,9 @@ final class KingGame {
         this.abilities = new Abilities(server, config, economy);
         this.quests = new Quests(this);
         this.shop = new Shop(this);
+        this.custom = new Custom(this);
+        this.justice = new Justice(this);
+        this.casino = new CasinoMenu(this);
     }
 
     Abilities abilities() { return abilities; }
@@ -56,6 +62,9 @@ final class KingGame {
     Shop shop() { return shop; }
     MinecraftServer server() { return server; }
     Human human() { return human; }
+    Custom custom() { return custom; }
+    Justice justice() { return justice; }
+    CasinoMenu casino() { return casino; }
 
     ServerPlayer king() {
         return monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
@@ -117,6 +126,9 @@ final class KingGame {
         abilities.tick(king, monarchy.reignId());
         quests.tick(king);
         shop.tick();
+        custom.tick(king);
+        justice.tick();
+        casino.tick();
         if (human != null && !human.isAlive()) removeHuman();
         ticks++;
         if (ticks % 20 == 0) showStatus();
@@ -128,7 +140,7 @@ final class KingGame {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             String role = monarchy.isKing(p.getUUID()) ? "Король" : abilities.role(p.getUUID());
             p.sendOverlayMessage(Component.literal("Король: " + king + " | " + monarchy.secondsLeft() + " с | "
-                    + economy.balance(p.getUUID()) + " МВ | " + role + quests.status(p.getUUID())));
+                    + economy.balance(p.getUUID()) + " МВ | " + role + quests.status(p.getUUID()) + custom.status(p.getUUID())));
         }
     }
 
@@ -140,6 +152,8 @@ final class KingGame {
     private void onKingChanged(UUID previous, UUID current) {
         if (abilities != null) abilities.reset();
         if (quests != null) quests.newReign();
+        if (justice != null) justice.amnesty();
+        if (custom != null) custom.newReign();
         if (previous != null) {
             ServerPlayer old = server.getPlayerList().getPlayer(previous);
             if (old != null) RoyalItems.enforce(old, false, null);
@@ -157,6 +171,8 @@ final class KingGame {
 
     void save() {
         Properties data = economy.save();
+        // Зарезервированные награды не должны пропасть при перезапуске.
+        data.setProperty("treasury", Long.toString(economy.treasury() + custom.reserved()));
         data.setProperty("reignId", Long.toString(monarchy.reignId()));
         try {
             EconomyStore.save(dataFile, data);
