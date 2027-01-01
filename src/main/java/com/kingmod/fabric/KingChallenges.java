@@ -95,6 +95,7 @@ final class KingChallenges {
     void pass(ServerPlayer player) { act(player,active==null?"Состязание не начато.":active.session.pass(player)); }
     void answer(ServerPlayer player,String answer) { act(player,active==null?"Состязание не начато.":active.session.answer(player,answer,game.server().overworld().getGameTime())); }
     void point(ServerPlayer player,String side) { act(player,active==null?"Состязание не начато.":active.session.point(player,side)); }
+    void hit(ServerPlayer player) { act(player,active==null?"Состязание не начато.":active.session.hit(player)); }
 
     private void act(ServerPlayer player,String message) {
         if(active==null) { Abilities.tell(player,message); return; }
@@ -158,7 +159,9 @@ final class KingChallenges {
             pending=null;
         }
         if(active!=null) {
-            String update=active.session.tick(now);
+            ServerPlayer a=game.server().getPlayerList().getPlayer(active.challenger);
+            ServerPlayer b=game.server().getPlayerList().getPlayer(active.king);
+            String update=active.session.tick(now,a,b);
             if(!update.isEmpty())tellParticipants(update);
             finishIfNeeded();
         }
