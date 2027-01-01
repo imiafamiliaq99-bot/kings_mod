@@ -30,6 +30,10 @@ jobs:
         env:
           KINGMOD_SELFTEST: '1'
         run: |
+          ./gradlew --stop || true
+          pkill -9 -f 'devlaunchinjector|KnotServer' || true
+          sleep 5
+          rm -rf run/world
           echo online-mode=false > run/server.properties
           timeout 400 ./gradlew runServer > selftest.log 2>&1 || true
           grep -E 'SELFTEST|Exception|ERROR|^\s+at com\.kingmod' selftest.log || true
