@@ -185,8 +185,10 @@ final class SelfTest {
             check(chess.isFinished() && chess.result() == ChallengeGames.Result.CHALLENGER, "шахматный мат");
 
             ChallengeGames checkers = new ChallengeGames(KingChallenges.Game.CHECKERS, a.getUUID(), b.getUUID(), now);
-            check(checkers.move(a, "b1", "a2").contains("Шашки"), "первый ход в шашках");
-            check(checkers.move(b, "a6", "b5").contains("Шашки"), "ответный ход в шашках");
+            String checkersFirst = checkers.move(a, "b1", "a2");
+            check(checkersFirst.contains("Шашки"), "первый ход в шашках: " + checkersFirst);
+            String checkersSecond = checkers.move(b, "a6", "b5");
+            check(checkersSecond.contains("Шашки"), "ответный ход в шашках: " + checkersSecond);
 
             ChallengeGames backgammon = new ChallengeGames(KingChallenges.Game.BACKGAMMON, a.getUUID(), b.getUUID(), now);
             check(backgammon.roll(a).startsWith("Выпало"), "бросок кубиков в нардах");
