@@ -26,17 +26,13 @@ public final class CoreTest {
         m.join(a);
         check(m.isKing(a), "единственный игрок — король");
         for (int i = 0; i < 1200; i++) m.tick();
-        check(m.isKing(a) && m.secondsLeft() == 60 && changes.size() == 1, "переизбрание не сбрасывает правление");
+        check(m.isKing(a) && m.secondsLeft() == 0 && changes.size() == 1, "правление бессрочное");
         m.join(b);
-        Set<UUID> seen = new HashSet<>();
-        for (int i = 0; i < 1200 * 100; i++) {
-            m.tick();
-            seen.add(m.king().orElseThrow());
-        }
-        check(seen.size() == 2, "оба игрока бывают королями");
-        UUID king = m.king().orElseThrow();
-        m.leave(king);
-        check(m.king().isPresent() && !m.isKing(king), "выход короля — новый король");
+        for (int i = 0; i < 1200 * 100; i++) m.tick();
+        check(m.isKing(a), "второй игрок не отбирает корону автоматически");
+        check(m.crown(b) && m.isKing(b) && !m.isKing(a), "победитель испытания получает корону");
+        m.leave(b);
+        check(m.king().isPresent() && !m.isKing(b), "выход короля — новый король");
         m.leave(m.king().orElseThrow());
         check(m.king().isEmpty(), "все вышли");
 
