@@ -153,7 +153,6 @@ final class KingGame {
         if (abilities != null) abilities.reset();
         if (quests != null) quests.newReign();
         if (justice != null) justice.amnesty();
-        if (custom != null) custom.newReign();
         if (previous != null) {
             ServerPlayer old = server.getPlayerList().getPlayer(previous);
             if (old != null) RoyalItems.enforce(old, false, null);

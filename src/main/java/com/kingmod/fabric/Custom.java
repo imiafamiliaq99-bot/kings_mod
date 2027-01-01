@@ -1,8 +1,6 @@
 package com.kingmod.fabric;
 
 import com.kingmod.core.RoyalTasks;
-import java.util.HashSet;
-import java.util.Set;
 import java.util.UUID;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -14,7 +12,6 @@ final class Custom {
     private static final int SECONDS = 600;
     private final KingGame game;
     private final RoyalTasks tasks;
-    private final Set<UUID> usedThisReign = new HashSet<>();
 
     Custom(KingGame game) {
         this.game = game;
@@ -44,12 +41,11 @@ final class Custom {
     private void create(ServerPlayer king, ServerPlayer to, String text, String item, int count, int reward) {
         if (!ruler(king) || king == to) return;
         UUID id = to.getUUID();
-        if (usedThisReign.contains(id) || !tasks.create(id, text, item, count, reward, SECONDS)) {
-            Abilities.tell(king, "Не вышло: у игрока уже есть (или было в это правление) ваше поручение, "
-                    + "либо в казне меньше " + reward + " МВ (сейчас " + game.economy().treasury() + ")");
+        if (!tasks.create(id, text, item, count, reward, SECONDS)) {
+            Abilities.tell(king, "Не вышло: у игрока уже есть ваше поручение "
+                    + "или в казне меньше " + reward + " МВ (сейчас " + game.economy().treasury() + ")");
             return;
         }
-        usedThisReign.add(id);
         Abilities.tell(to, "Поручение короля: " + text + ". Награда " + reward + " МВ, срок 10 минут"
                 + (item == null ? "" : ". Отдайте предметы ПКМ по королю"));
         Abilities.tell(king, "Поручено " + to.getGameProfile().name()
@@ -103,6 +99,4 @@ final class Custom {
     }
 
     long reserved() { return tasks.reserved(); }
-
-    void newReign() { usedThisReign.clear(); }
 }
