@@ -35,6 +35,7 @@ final class ChallengeGames {
     private final KingChallenges.Game game;
     private final UUID challenger, king;
     private final Random random = new Random();
+    private final List<Question> quizDeck = new ArrayList<>(QUESTIONS);
     private UUID turn;
     private final char[][] board = new char[8][8];
     private final int[] ping = new int[2];
@@ -55,7 +56,7 @@ final class ChallengeGames {
         if (game == KingChallenges.Game.CHESS) initChess();
         if (game == KingChallenges.Game.CHECKERS) initCheckers();
         if (game == KingChallenges.Game.BACKGAMMON) initBackgammon();
-        if (game == KingChallenges.Game.QUIZ) nextQuestion(now);
+        if (game == KingChallenges.Game.QUIZ) { Collections.shuffle(quizDeck, random); nextQuestion(now); }
     }
 
     private void initChess() {
@@ -242,7 +243,7 @@ final class ChallengeGames {
         return "Неверно. Попробуйте ещё раз, пока не истекло время.";
     }
     private void nextQuestion(long now){
-        List<Question> pool=new ArrayList<>(QUESTIONS);Collections.shuffle(pool,random);question=pool.get(0);questionIndex++;questionDeadline=now+20*20;
+        question=quizDeck.get(questionIndex%quizDeck.size());questionIndex++;questionDeadline=now+20*20;
     }
     String tick(long now){
         if(game==KingChallenges.Game.QUIZ&&!finished&&now>questionDeadline){
