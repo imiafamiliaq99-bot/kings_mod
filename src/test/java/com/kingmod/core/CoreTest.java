@@ -68,6 +68,14 @@ public final class CoreTest {
         c.clear();
         check(!c.has(b, Court.Role.BODYGUARD), "роли сброшены");
 
+        Economy we = new Economy();
+        Wages w = new Wages(we);
+        int paid = 0;
+        for (int i = 0; i < 300; i++) paid += w.second(Wages.Job.SERVANT, a, 1, 30, 5, 2);
+        check(paid == 10 && we.balance(a) == 10, "лимит выплат слуге за правление");
+        for (int i = 0; i < 30; i++) w.second(Wages.Job.SERVANT, a, 2, 30, 5, 2);
+        check(we.balance(a) == 15, "новое правление — новые выплаты");
+
         System.out.println("OK: " + checks + " проверок пройдено");
     }
 }

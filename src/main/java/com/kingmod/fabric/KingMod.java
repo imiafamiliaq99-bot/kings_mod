@@ -1,6 +1,16 @@
 package com.kingmod.fabric;
 
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.fabricmc.fabric.api.event.player.UseItemCallback;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Item;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
@@ -22,7 +32,35 @@ public final class KingMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
-        CrownItems.init();
+        RoyalItems.init();
+
+        UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
+            if (level.isClientSide() || hand != InteractionHand.MAIN_HAND || game == null
+                    || !(player instanceof ServerPlayer king) || !(entity instanceof ServerPlayer target)
+                    || !game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
+            Item item = king.getMainHandItem().getItem();
+            if (!RoyalItems.REGALIA.contains(item)) return InteractionResult.PASS;
+            game.abilities().use(king, target, item);
+            return InteractionResult.SUCCESS;
+        });
+        UseItemCallback.EVENT.register((player, level, hand) -> {
+            if (level.isClientSide() || game == null || !(player instanceof ServerPlayer king)
+                    || !game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
+            Item item = king.getItemInHand(hand).getItem();
+            if (item != RoyalItems.BELL && item != RoyalItems.HORN) return InteractionResult.PASS;
+            game.abilities().useInAir(king, item);
+            return InteractionResult.SUCCESS;
+        });
+
+        // Выброшенные или выпавшие предметы мода исчезают на следующем тике.
+        List<Entity> discard = new ArrayList<>();
+        ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (entity instanceof ItemEntity item && RoyalItems.isModItem(item.getItem())) discard.add(entity);
+        });
+        ServerTickEvents.START_SERVER_TICK.register(server -> {
+            discard.forEach(Entity::discard);
+            discard.clear();
+        });
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> game = new KingGame(server));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
