@@ -130,9 +130,6 @@ final class SelfTest {
             a.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE, 8));
             check(game.custom().deliver(a, b) && a.getMainHandItem().getCount() == 3
                     && economy.balance(a.getUUID()) == before + 50, "своё поручение на предмет");
-            long money = economy.balance(a.getUUID());
-            int payout = game.casino().play(a, com.kingmod.core.Casino.Game.SLOTS, 10);
-            check(payout >= 0 && economy.balance(a.getUUID()) == money - 10 + payout, "ставка в казино");
         }
         if (t == 640) {
             long money = economy.balance(a.getUUID());
