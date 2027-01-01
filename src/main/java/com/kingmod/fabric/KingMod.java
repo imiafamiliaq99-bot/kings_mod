@@ -3,6 +3,7 @@ package com.kingmod.fabric;
 import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -29,10 +30,16 @@ public final class KingMod implements ModInitializer {
     public static final String ID = "kingmod";
     static final Logger LOG = LoggerFactory.getLogger(ID);
     private KingGame game;
+    private static KingMod instance;
+
+    /** Для автоматических тестов. */
+    static KingGame game() { return instance.game; }
 
     @Override
     public void onInitialize() {
+        instance = this;
         RoyalItems.init();
+        PayloadTypeRegistry.clientboundPlay().register(HudPayload.TYPE, HudPayload.CODEC);
 
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide() || hand != InteractionHand.MAIN_HAND || game == null

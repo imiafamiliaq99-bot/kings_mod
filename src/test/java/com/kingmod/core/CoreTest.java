@@ -11,6 +11,10 @@ public final class CoreTest {
         checks++;
     }
 
+    static void check0(boolean ok) {
+        if (!ok) throw new AssertionError("повторный запуск события");
+    }
+
     public static void main(String[] args) throws Exception {
         KingConfig cfg = KingConfig.defaults();
         UUID a = UUID.randomUUID(), b = UUID.randomUUID();
@@ -106,6 +110,24 @@ public final class CoreTest {
         for (int i = 0; i < 20; i++) tasks.tick();
         check(tasks.of(b).isEmpty() && te.treasury() == 40, "просрочка возвращает деньги в казну");
         check(te.fine(a, 500) == 100 && te.balance(a) == 0 && te.treasury() == 140, "штраф не уводит в минус");
+
+        Properties quick = new Properties();
+        quick.setProperty("eventChance", "1");
+        quick.setProperty("eventIntervalSeconds", "5");
+        for (RoyalEvent ev : RoyalEvent.values()) quick.setProperty(EventScheduler.key(ev), ev == RoyalEvent.LUCK ? "1" : "0");
+        EventScheduler es = new EventScheduler(KingConfig.from(quick), quick, new Random(3));
+        int started = 0;
+        for (int i = 0; i < 100; i++) if (es.tick().isPresent()) started++;
+        check(started == 1 && es.active().orElseThrow() == RoyalEvent.LUCK, "событие с учётом весов");
+        for (int i = 0; i < 99; i++) check0(es.tick().isEmpty());
+        check(es.active().isPresent(), "пока событие идёт, новое не начинается");
+
+        for (Goods good : Goods.ALL) {
+            double unit = (double) good.price() / good.count();
+            if (good.item().endsWith("bread") || good.item().endsWith("cooked_beef")) check(unit * 4 > 20, "не фармится поваром: " + good.name());
+            if (good.item().endsWith("gold_ingot") || good.item().endsWith("diamond")) check(unit > QuestType.VALUABLE.reward, "не фармится данью: " + good.name());
+            if (good.item().endsWith("ender_pearl")) check(unit * 5 > QuestType.MOB_LOOT.reward, "не фармится трофеями");
+        }
 
         System.out.println("OK: " + checks + " проверок пройдено");
     }

@@ -2,6 +2,9 @@ package com.kingmod.fabric;
 
 import com.kingmod.core.Economy;
 import com.kingmod.core.EconomyStore;
+import com.kingmod.core.EventScheduler;
+import com.kingmod.core.RoyalEvent;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import com.kingmod.core.KingConfig;
 import com.kingmod.core.Monarchy;
 import java.io.IOException;
@@ -32,6 +35,7 @@ final class KingGame {
     private final Custom custom;
     private final Justice justice;
     private final CasinoMenu casino;
+    private final Events events;
     private Human human;
     private int ticks;
 
@@ -55,6 +59,7 @@ final class KingGame {
         this.custom = new Custom(this);
         this.justice = new Justice(this);
         this.casino = new CasinoMenu(this);
+        this.events = new Events(this, configProperties());
     }
 
     Abilities abilities() { return abilities; }
@@ -62,6 +67,8 @@ final class KingGame {
     Shop shop() { return shop; }
     MinecraftServer server() { return server; }
     Human human() { return human; }
+    Events events() { return events; }
+    KingConfig config() { return config; }
     Custom custom() { return custom; }
     Justice justice() { return justice; }
     CasinoMenu casino() { return casino; }
@@ -83,22 +90,43 @@ final class KingGame {
         server.getPlayerList().remove(gone);
     }
 
-    private static KingConfig loadConfig() {
-        Path file = FabricLoader.getInstance().getConfigDir().resolve("kingmod.properties");
+    private static Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("kingmod.properties");
+    }
+
+    private static Properties configProperties() {
         try {
-            Properties p = EconomyStore.load(file);
-            if (p.isEmpty()) {
-                KingConfig d = KingConfig.defaults();
-                p.setProperty("reignSeconds", Integer.toString(d.reignSeconds()));
-                p.setProperty("treasuryStipend", Integer.toString(d.treasuryStipend()));
-                p.setProperty("treasuryStipendCap", Integer.toString(d.treasuryStipendCap()));
-                EconomyStore.save(file, p);
-            }
-            return KingConfig.from(p);
+            return EconomyStore.load(configFile());
         } catch (IOException e) {
             KingMod.LOG.warn("Конфиг недоступен, используются значения по умолчанию", e);
-            return KingConfig.defaults();
+            return new Properties();
         }
+    }
+
+    /** При первом запуске и после обновления дописывает недостающие параметры. */
+    private static KingConfig loadConfig() {
+        Properties p = configProperties();
+        KingConfig d = KingConfig.from(p);
+        Properties full = new Properties();
+        full.setProperty("reignSeconds", Integer.toString(d.reignSeconds()));
+        full.setProperty("serviceSeconds", Integer.toString(d.serviceSeconds()));
+        full.setProperty("serviceReward", Integer.toString(d.serviceReward()));
+        full.setProperty("servicePaymentsPerReign", Integer.toString(d.servicePaymentsPerReign()));
+        full.setProperty("treasuryStipend", Integer.toString(d.treasuryStipend()));
+        full.setProperty("treasuryStipendCap", Integer.toString(d.treasuryStipendCap()));
+        full.setProperty("maxTip", Integer.toString(d.maxTip()));
+        full.setProperty("eventIntervalSeconds", Integer.toString(d.eventIntervalSeconds()));
+        full.setProperty("eventChance", Double.toString(d.eventChance()));
+        for (RoyalEvent e : RoyalEvent.values()) full.setProperty(EventScheduler.key(e), "10");
+        full.putAll(p);
+        if (!full.equals(p)) {
+            try {
+                EconomyStore.save(configFile(), full);
+            } catch (IOException e) {
+                KingMod.LOG.warn("Не удалось записать конфиг", e);
+            }
+        }
+        return d;
     }
 
     Monarchy monarchy() { return monarchy; }
@@ -129,6 +157,7 @@ final class KingGame {
         custom.tick(king);
         justice.tick();
         casino.tick();
+        events.tick(king);
         if (human != null && !human.isAlive()) removeHuman();
         ticks++;
         if (ticks % 20 == 0) showStatus();
@@ -138,9 +167,12 @@ final class KingGame {
     private void showStatus() {
         String king = monarchy.king().map(this::name).orElse("—");
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            String role = monarchy.isKing(p.getUUID()) ? "Король" : abilities.role(p.getUUID());
-            p.sendOverlayMessage(Component.literal("Король: " + king + " | " + monarchy.secondsLeft() + " с | "
-                    + economy.balance(p.getUUID()) + " МВ | " + role + quests.status(p.getUUID()) + custom.status(p.getUUID())));
+            UUID id = p.getUUID();
+            if (!ServerPlayNetworking.canSend(p, HudPayload.TYPE)) continue;
+            String role = monarchy.isKing(id) ? "Король" : abilities.role(id);
+            String quest = (quests.status(id) + custom.status(id)).replaceFirst("^ \\| ", "");
+            ServerPlayNetworking.send(p, new HudPayload(king, monarchy.secondsLeft(), config.reignSeconds(),
+                    economy.balance(id), role, quest, events.title(), events.secondsLeft(), events.reversed(id)));
         }
     }
 
@@ -158,6 +190,8 @@ final class KingGame {
             if (old != null) RoyalItems.enforce(old, false, null);
         }
         if (current == null) return;
+        ServerPlayer crowned = server.getPlayerList().getPlayer(current);
+        if (crowned != null) Events.coronation(crowned);
         economy.stipend(config.treasuryStipend(), config.treasuryStipendCap());
         String king = name(current);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {

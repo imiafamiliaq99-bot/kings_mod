@@ -276,6 +276,8 @@ final class Abilities {
 
     Court court() { return court; }
 
+    void dress(UUID id, Item hat, int seconds) { hats.put(id, new Hat(hat, now + seconds * 20)); }
+
     void shame(UUID id, int seconds) {
         hats.put(id, new Hat(RoyalItems.JOKE_BUCKET, now + seconds * 20));
         title(id, "Преступник", seconds);

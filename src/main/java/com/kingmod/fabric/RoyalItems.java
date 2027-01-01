@@ -33,7 +33,9 @@ final class RoyalItems {
     static final Item JOKE_BUCKET = register("joke_bucket", "Модный приговор", true);
     static final Item JOKE_PUMPKIN = register("joke_pumpkin", "Модный приговор", true);
     static final Item JOKE_POT = register("joke_pot", "Модный приговор", true);
-    static final List<Item> HATS = List.of(JESTER_CAP, JOKE_BUCKET, JOKE_PUMPKIN, JOKE_POT);
+    static final Item VEIL = register("wedding_veil", "Совет да любовь", true);
+    static final Item TOP_HAT = register("top_hat", "Жених при параде", true);
+    static final List<Item> HATS = List.of(JESTER_CAP, JOKE_BUCKET, JOKE_PUMPKIN, JOKE_POT, VEIL, TOP_HAT);
 
     // Косметика из магазина: обычные вещи, их никто не отбирает.
     static final Item PEASANT_HAT = register("peasant_hat", "Скромно, но со вкусом", true);

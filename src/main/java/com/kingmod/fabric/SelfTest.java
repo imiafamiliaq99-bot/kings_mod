@@ -153,6 +153,28 @@ final class SelfTest {
         }
         if (t == 700) {
             check(!game.justice().jailed(a.getUUID()), "амнистия при смене короля");
+            economy.grant(b.getUUID(), 500);
+            long money = economy.balance(b.getUUID());
+            b.getInventory().clearContent();
+            var bread = com.kingmod.core.Goods.ALL.get(0);
+            check(game.shop().buy(b, bread.name(), bread.price(),
+                    () -> b.getInventory().add(new ItemStack(Items.BREAD, bread.count())))
+                    && economy.balance(b.getUUID()) == money - bread.price(), "покупка ресурса");
+            game.shop().openResources(b);
+            check(b.containerMenu != b.inventoryMenu, "меню ресурсов открывается");
+            b.closeContainer();
+        }
+        var all = com.kingmod.core.RoyalEvent.values();
+        if (t >= 720 && t < 720 + all.length * 10 && (t - 720) % 10 == 0) {
+            var event = all[(t - 720) / 10];
+            long money = economy.balance(b.getUUID());
+            game.events().start(event);
+            check(economy.balance(b.getUUID()) >= money + 5, "событие запускается и платит: " + event.title);
+            if (event == com.kingmod.core.RoyalEvent.REVERSE) {
+                check(game.events().reversed(b.getUUID()) && !game.events().reversed(a.getUUID()), "наоборот только подданным");
+            }
+        }
+        if (t == 820) {
             game.save();
             t = 900;
         }

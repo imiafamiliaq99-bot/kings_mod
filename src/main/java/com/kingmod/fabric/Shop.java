@@ -1,5 +1,8 @@
 package com.kingmod.fabric;
 
+import com.kingmod.core.Goods;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.Identifier;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -37,6 +40,7 @@ final class Shop {
         Menus.open(p, "Королевский магазин: " + game.economy().balance(p.getUUID()) + " МВ", List.of(
                 new Menus.Button(Items.LEATHER_HELMET, "Косметика", "Шляпы и одежда", () -> openCosmetics(p)),
                 new Menus.Button(Items.CHEST, "Предметы", "Полезные мелочи", () -> openGoods(p)),
+                new Menus.Button(Items.DIAMOND, "Ресурсы", "Еда, материалы, снаряжение", () -> openResources(p)),
                 new Menus.Button(Items.EGG, "Мемные услуги", "Для ценителей", () -> openMemes(p))));
     }
 
@@ -50,6 +54,13 @@ final class Shop {
                     coat.set(DataComponents.CUSTOM_NAME, Component.literal("Одежда слуги"));
                     return give(p, coat);
                 })));
+    }
+
+    void openResources(ServerPlayer p) {
+        Menus.open(p, "Ресурсы: " + game.economy().balance(p.getUUID()) + " МВ", Goods.ALL.stream().map(g -> {
+            Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(g.item()));
+            return sale(p, item, g.name() + " ×" + g.count(), g.price(), () -> give(p, new ItemStack(item, g.count())));
+        }).toList());
     }
 
     private void openGoods(ServerPlayer p) {
@@ -90,7 +101,8 @@ final class Shop {
     }
 
     private static boolean give(ServerPlayer p, ItemStack stack) {
-        return p.getInventory().add(stack);
+        // Только в свободный слот, чтобы часть покупки не пропала.
+        return p.getInventory().getFreeSlot() >= 0 && p.getInventory().add(stack);
     }
 
     private ServerPlayer randomPlayer() {
@@ -98,12 +110,12 @@ final class Shop {
         return players.get(random.nextInt(players.size()));
     }
 
-    private void firework(ServerPlayer p) {
+    void firework(ServerPlayer p) {
         p.level().sendParticles(ParticleTypes.FIREWORK, p.getX(), p.getY() + 3, p.getZ(), 150, 0.3, 0.3, 0.3, 0.25);
         Abilities.sound(p, SoundEvents.FIREWORK_ROCKET_BLAST);
     }
 
-    private boolean chickenRain(ServerPlayer target) {
+    boolean chickenRain(ServerPlayer target) {
         if (!chickens.isEmpty()) return false;
         for (int i = 0; i < 10; i++) {
             var chicken = EntityTypes.CHICKEN.create(target.level(), EntitySpawnReason.MOB_SUMMONED);

@@ -1,5 +1,7 @@
 package com.kingmod.fabric;
 
+import com.kingmod.core.RoyalEvent;
+import java.util.Locale;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -75,6 +77,23 @@ final class KingCommands {
                                     StringArgumentType.getString(c, "text"));
                             return 1;
                         })))
+                .then(Commands.literal("event").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((c, b) -> {
+                                    for (RoyalEvent e : RoyalEvent.values()) b.suggest(e.name().toLowerCase(Locale.ROOT));
+                                    return b.buildFuture();
+                                })
+                                .executes(c -> {
+                                    String name = StringArgumentType.getString(c, "name");
+                                    for (RoyalEvent e : RoyalEvent.values()) {
+                                        if (e.name().equalsIgnoreCase(name)) {
+                                            games.get().events().start(e);
+                                            return 1;
+                                        }
+                                    }
+                                    c.getSource().sendSystemMessage(Component.literal("Нет такого события"));
+                                    return 0;
+                                })))
                 .then(Commands.literal("set").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
                         .then(Commands.argument("player", EntityArgument.player()).executes(c -> {
                             games.get().monarchy().crown(EntityArgument.getPlayer(c, "player").getUUID());
