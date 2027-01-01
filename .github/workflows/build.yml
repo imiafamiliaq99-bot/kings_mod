@@ -25,4 +25,4 @@ jobs:
             sleep 5
           done
           cat server.log
-          grep -q 'Done (' server.log && grep -q kingmod server.log && ! grep -qE 'ERROR.*kingmod|Failed to load' server.log
+          grep -q 'Done (' server.log && grep -q kingmod server.log && ! grep -qE 'ERROR.*kingmod|Mixin apply failed|Failed to load datapacks|Parsing error loading|Missing .*kingmod' server.log
