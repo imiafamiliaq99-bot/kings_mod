@@ -35,15 +35,28 @@ final class CasinoMenu {
     }
 
     private void openBets(ServerPlayer p, Casino.Game type, String name) {
+        openBets(p, type, name, 5);
+    }
+
+    private void openBets(ServerPlayer p, Casino.Game type, String name, int selected) {
+        int max = (int)Math.min(Casino.MAX_BET, game.economy().balance(p.getUUID()));
+        int bet = Math.max(1, Math.min(selected, Math.max(1, max)));
         List<Menus.Button> buttons = new ArrayList<>();
-        for (int bet : new int[] {5, 10, 25, 50}) {
-            buttons.add(new Menus.Button(Items.GOLD_INGOT, "Ставка " + bet + " МВ",
-                    "Баланс: " + game.economy().balance(p.getUUID()), () -> {
-                play(p, type, bet);
-                openBets(p, type, name);
-            }));
-        }
-        Menus.open(p, name + ": " + game.economy().balance(p.getUUID()) + " МВ", buttons);
+        buttons.add(new Menus.Button(Items.REDSTONE, "−10", "Уменьшить ставку", () ->
+                openBets(p, type, name, Math.max(1, bet - 10))));
+        buttons.add(new Menus.Button(Items.REDSTONE, "−1", "Уменьшить ставку", () ->
+                openBets(p, type, name, Math.max(1, bet - 1))));
+        buttons.add(new Menus.Button(Items.GOLD_INGOT, "Ставка: " + bet + " МВ",
+                "Максимум: " + max + " МВ", () -> openBets(p, type, name, bet)));
+        buttons.add(new Menus.Button(Items.EMERALD, "+1", "Увеличить ставку", () ->
+                openBets(p, type, name, Math.min(Casino.MAX_BET, bet + 1))));
+        buttons.add(new Menus.Button(Items.EMERALD, "+10", "Увеличить ставку", () ->
+                openBets(p, type, name, Math.min(Casino.MAX_BET, bet + 10))));
+        buttons.add(new Menus.Button(Items.LIME_DYE, "Сделать ставку", "Поставить " + bet + " МВ", () -> {
+            play(p, type, bet);
+            openBets(p, type, name, bet);
+        }));
+        Menus.open(p, name + " — баланс " + game.economy().balance(p.getUUID()) + " МВ", buttons);
     }
 
     /** Возвращает выплату или -1, если ставка не принята. */
