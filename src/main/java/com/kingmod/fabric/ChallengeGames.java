@@ -76,7 +76,7 @@ final class ChallengeGames {
         if(finished) return "Состязание завершено: "+result;
         return switch(game) {
             case CHESS, CHECKERS -> boardText();
-            case BACKGAMMON -> "Нарды: "+pointsText()+"\nХод: "+name(turn)+". /king match roll, затем /king match move <от 1-24> <на 1-24>.";
+            case BACKGAMMON -> "Нарды: "+pointsText()+"\nСнято: претендент "+borneOff[0]+"/15, король "+borneOff[1]+"/15. Ход: "+name(turn)+". /king match roll, затем /king match move <от 1-24> <на 1-24|off>.";
             case PING_PONG -> "Пинг-понг: претендент "+ping[0]+" : "+ping[1]+" король. До 11 очков с разницей 2. Очко: /king match point <challenger|king>.";
             case QUIZ -> "Викторина, раунд "+quizRound+"/10. Счёт: претендент "+quizChallenger+" : "+quizKing+" король. Вопрос: "+(question==null?"—":question.text)+" Варианты: "+(question==null?"":String.join(" / ",question.options));
         };
@@ -181,20 +181,26 @@ final class ChallengeGames {
         return "Выпало "+a+" и "+b+". Ваши ходы: /king match move <от 1-24> <на 1-24>. "+pointsText();
     }
     private String backgammonMove(ServerPlayer p,String from,String to){
-        int a,b;try{a=Integer.parseInt(from)-1;b=to.equalsIgnoreCase("off")?(p.getUUID().equals(challenger)?24:-1):Integer.parseInt(to)-1;}catch(Exception e){return "Используйте пункты 1-24 и off для снятия шашки.";}
+        int a,b;
+        try { a=Integer.parseInt(from)-1; b=to.equalsIgnoreCase("off")?(p.getUUID().equals(challenger)?24:-1):Integer.parseInt(to)-1; }
+        catch(Exception e) { return "Используйте пункты 1-24 и off для снятия шашки."; }
         if(a<0||a>23||b< -1||b>24||dice.isEmpty())return "Сначала бросьте кубики и укажите пункты 1-24.";
-        boolean white=p.getUUID().equals(challenger);int sign=white?1:-1;int distance=bearingOff ? (white?24-a:a+1) : Math.abs(b-a);
-        boolean bearingOff = white ? b==24 && a+distance>=24 : b==-1 && a-distance<0;\n        if((!bearingOff && ((white&&b<=a)||(!white&&b>=a))) || !dice.remove(Integer.valueOf(distance)))return "Ход не соответствует направлению или значению кубика.";
-        if(Integer.signum(backgammon[a])!=sign||backgammon[a]==0||(!bearingOff && backgammon[b]*sign< -1))return "Нельзя переместить эту шашку.";
-        backgammon[a]-=sign;if(backgammon[a]==0)backgammon[a]=0;
-        if(backgammon[b]==-sign)backgammon[b]=0;
-        backgammon[b]+=sign;
-        int total=0;for(int n:backgammon)if(n*sign>0)total+=n*sign;
-        if(total==0){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Все шашки соперника выведены. Победа "+name(p.getUUID())+".";}
+        boolean white=p.getUUID().equals(challenger);
+        int sign=white?1:-1;
+        boolean bearingOff=white?b==24:b==-1;
+        int distance=bearingOff?(white?24-a:a+1):Math.abs(b-a);
+        if(bearingOff && (white?a!=23:a!=0))return "В этой версии снимайте шашки только с последнего пункта (24 или 1).";
+        if(!bearingOff && ((white&&b<=a)||(!white&&b>=a)))return "Шашки движутся только в сторону своего дома.";
+        if(!dice.remove(Integer.valueOf(distance)))return "Такого значения нет среди оставшихся кубиков: "+dice+".";
+        if(backgammon[a]*sign<=0)return "На исходном пункте нет вашей шашки.";
+        if(!bearingOff && backgammon[b]*sign< -1)return "Нельзя встать на пункт, занятый двумя или более шашками соперника.";
+        backgammon[a]-=sign;
+        if(bearingOff) borneOff[white?0:1]++;
+        else { if(backgammon[b]==-sign)backgammon[b]=0; backgammon[b]+=sign; }
+        if(borneOff[white?0:1]>=15){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Все 15 шашек сняты. Победа "+name(p.getUUID())+"!";}
         if(dice.isEmpty()){turn=white?king:challenger;return "Ход завершён. "+status(0);}
         return "Ход принят. Остались значения кубиков "+dice+". "+pointsText();
     }
-
     String point(ServerPlayer player,String side){
         if(game!=KingChallenges.Game.PING_PONG)return "Подсчёт очков доступен только в пинг-понге.";
         if(!participant(player))return "Вы не участник.";
