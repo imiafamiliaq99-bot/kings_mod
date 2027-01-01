@@ -38,6 +38,7 @@ final class KingGame {
     private final Events events;
     private final RoyalDecrees decrees;
     private final WorldAuthority worldAuthority;
+    private final KingChallenges challenges;
     private Human human;
     private int ticks;
 
@@ -63,6 +64,7 @@ final class KingGame {
         this.events = new Events(this, configProperties());
         this.decrees = new RoyalDecrees(this, data);
         this.worldAuthority = new WorldAuthority(this);
+        this.challenges = new KingChallenges(this);
     }
 
     Abilities abilities() { return abilities; }
@@ -77,6 +79,7 @@ final class KingGame {
     CasinoMenu casino() { return casino; }
     RoyalDecrees decrees() { return decrees; }
     WorldAuthority worldAuthority() { return worldAuthority; }
+    KingChallenges challenges() { return challenges; }
 
     ServerPlayer king() {
         return monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
@@ -152,6 +155,7 @@ final class KingGame {
     }
 
     void leave(ServerPlayer player) {
+        challenges.onDisconnect(player);
         abilities.forget(player);
         justice.forget(player);
         RoyalItems.enforce(player, false, null);
@@ -175,6 +179,7 @@ final class KingGame {
         events.tick(king);
         decrees.tick();
         worldAuthority.tick();
+        challenges.tick();
         if (human != null && !human.isAlive()) removeHuman();
         ticks++;
         if (ticks % 20 == 0) showStatus();
