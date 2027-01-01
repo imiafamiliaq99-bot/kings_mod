@@ -8,6 +8,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.equipment.Equippable;
@@ -45,6 +46,8 @@ final class CrownItems {
         // Прежний шлем не пропадает: кладём в инвентарь или роняем рядом.
         ItemStack old = head.copy();
         player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(CROWN));
-        if (!old.isEmpty()) inventory.placeItemBackInInventory(old);
+        if (!old.isEmpty() && !inventory.add(old)) {
+            player.level().addFreshEntity(new ItemEntity(player.level(), player.getX(), player.getY(), player.getZ(), old));
+        }
     }
 }
