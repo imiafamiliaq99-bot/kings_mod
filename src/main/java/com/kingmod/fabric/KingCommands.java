@@ -22,8 +22,7 @@ final class KingCommands {
                     KingGame game = games.get();
                     ServerPlayer king = game.king();
                     c.getSource().sendSystemMessage(Component.literal("Король: "
-                            + (king == null ? "—" : king.getGameProfile().name()) + ", до смены "
-                            + game.monarchy().secondsLeft() + " с. Казна: " + game.economy().treasury() + " МВ"));
+                            + (king == null ? "—" : king.getGameProfile().name()) + ", правление бессрочное. Казна: " + game.economy().treasury() + " МВ"));
                     return 1;
                 })
                 .then(player("shop", games, (game, p) -> game.shop().open(p)))
@@ -35,6 +34,19 @@ final class KingCommands {
                     else Abilities.tell(p, "Поручения назначает только король");
                 }))
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
+                .then(player("challenge", games, (game, p) -> game.challenges().openGames(p)))
+                .then(Commands.literal("match")
+                        .then(Commands.literal("confirm")
+                                .then(Commands.argument("result", StringArgumentType.word())
+                                        .suggests((c, b) -> {
+                                            b.suggest("king"); b.suggest("challenger"); b.suggest("draw");
+                                            return b.buildFuture();
+                                        })
+                                        .executes(c -> {
+                                            games.get().challenges().confirm(c.getSource().getPlayerOrException(),
+                                                    StringArgumentType.getString(c, "result"));
+                                            return 1;
+                                        }))))
                 .then(Commands.literal("world").executes(c -> {
                     games.get().worldAuthority().open(c.getSource().getPlayerOrException());
                     return 1;
