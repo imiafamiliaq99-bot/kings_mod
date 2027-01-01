@@ -86,6 +86,13 @@ final class Justice {
         Abilities.sound(p, SoundEvents.BELL_BLOCK);
     }
 
+    void automaticBowFailure(ServerPlayer p) {
+        long taken = game.economy().fine(p.getUUID(), 5);
+        game.abilities().shame(p.getUUID(), 30);
+        Abilities.tell(p, "За неподчинение приказу: штраф " + taken + " МВ и позор на 30 секунд");
+        game.save();
+    }
+
     void jail(ServerPlayer p, int seconds) {
         p.stopRiding();
         cells.put(p.getUUID(), new Cell(p.level(), p.getX(), p.getY(), p.getZ(), now + seconds * 20));
