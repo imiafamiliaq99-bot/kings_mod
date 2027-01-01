@@ -47,6 +47,8 @@ final class Abilities {
     private final Map<UUID, Boolean> sneaking = new HashMap<>();
     private final Map<UUID, Hat> hats = new HashMap<>();
     private Ride ride;
+    private UUID pendingMount;
+    private int pendingUntil;
     private int now, nextUse, nextHorn;
 
     Abilities(MinecraftServer server, KingConfig config, Economy economy) {
@@ -62,8 +64,13 @@ final class Abilities {
         UUID id = target.getUUID();
         boolean shift = king.isShiftKeyDown();
         if (item == RoyalItems.LEASH) {
-            if (shift) startRide(king, target);
-            else toggle(target, Role.SERVANT, "теперь вы слуга короля", "поводок снят");
+            if (shift) {
+                pendingMount = id;
+                pendingUntil = now + 5 * 20;
+                tell(king, "Отпустите Shift, чтобы сесть");
+                return;
+            }
+            toggle(target, Role.SERVANT, "теперь вы слуга короля", "поводок снят");
         } else if (item == RoyalItems.BELL) {
             if (shift) toggle(target, Role.JESTER, "вы назначены дворцовым шутом", "вы больше не шут");
             else toggle(target, Role.BELL_RINGER, "вы звонарь: приседайте, чтобы звонить", "вы больше не звонарь");
@@ -150,6 +157,15 @@ final class Abilities {
         following.values().removeIf(until -> until <= now);
         orders.values().removeIf(until -> until <= now);
         hats.values().removeIf(h -> h.until() <= now);
+        if (pendingMount != null) {
+            ServerPlayer mount = server.getPlayerList().getPlayer(pendingMount);
+            if (king == null || mount == null || now >= pendingUntil) {
+                pendingMount = null;
+            } else if (!king.isShiftKeyDown()) {
+                pendingMount = null;
+                if (king.level() == mount.level() && king.distanceTo(mount) <= 5) startRide(king, mount);
+            }
+        }
         if (ride != null) {
             ServerPlayer rider = server.getPlayerList().getPlayer(ride.rider());
             ServerPlayer mount = server.getPlayerList().getPlayer(ride.mount());
@@ -253,6 +269,7 @@ final class Abilities {
     /** Смена короля. */
     void reset() {
         stopRide();
+        pendingMount = null;
         court.clear();
         following.clear();
         orders.clear();
