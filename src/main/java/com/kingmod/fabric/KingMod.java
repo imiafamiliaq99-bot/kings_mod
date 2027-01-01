@@ -57,9 +57,14 @@ public final class KingMod implements ModInitializer {
             return InteractionResult.SUCCESS;
         });
         UseItemCallback.EVENT.register((player, level, hand) -> {
-            if (level.isClientSide() || game == null || !(player instanceof ServerPlayer king)
-                    || !game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
+            if (level.isClientSide() || game == null || !(player instanceof ServerPlayer king))
+                return InteractionResult.PASS;
             Item item = king.getItemInHand(hand).getItem();
+            if (item == RoyalItems.MENU) {
+                KingMenus.open(king, game);
+                return InteractionResult.SUCCESS;
+            }
+            if (!game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
             if (item == RoyalItems.DECREE) {
                 game.quests().openFromDecree(king);
                 return InteractionResult.SUCCESS;
