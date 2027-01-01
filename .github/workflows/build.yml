@@ -15,6 +15,14 @@ jobs:
         with:
           name: kingmod-jar
           path: build/libs/*.jar
+      - name: package source code
+        run: |
+          zip -r kingmod-source.zip . \\
+            -x './.git/*' './.gradle/*' './build/*' './run/*' './*.log' './kingmod-source.zip'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kingmod-source
+          path: kingmod-source.zip
       - name: dedicated server starts with the mod
         run: |
           mkdir -p run && echo eula=true > run/eula.txt
