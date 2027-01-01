@@ -16,7 +16,7 @@ final class KingChallenges {
         CHECKERS("Шашки", Items.REDSTONE, "Сыграйте партию в шашки."),
         BACKGAMMON("Нарды", Items.BARREL, "Сыграйте партию в нарды."),
         PING_PONG("Пинг-понг", Items.SLIME_BALL, "Сыграйте матч до 11 очков (разница минимум 2)."),
-        SWORD("Бой на мечах", Items.IRON_SWORD, "Сразитесь на арене; используйте обычные игровые правила сервера.");
+        PARKOUR("Полоса препятствий", Items.FEATHER, "Соревнуйтесь на полосе препятствий.");
 
         final String title;
         final net.minecraft.world.item.Item icon;
@@ -111,11 +111,6 @@ final class KingChallenges {
         pending = null;
         Abilities.tell(king, "Вы отказались от испытания. Корона остаётся у вас.");
         if (challenger != null) Abilities.tell(challenger, "Король отказался от вызова. Титул остаётся у него.");
-    }
-
-    boolean isDueling(UUID player) {
-        return active != null && active.game == Game.SWORD
-                && (active.king.equals(player) || active.challenger.equals(player));
     }
 
     void confirm(ServerPlayer player, String result) {
