@@ -53,15 +53,15 @@ final class WorldAuthority {
         if (!requireKing(king)) return;
         Menus.open(king, "Королевская погода", List.of(
                 new Menus.Button(Items.SUNFLOWER, "Ясная погода", "Очистить небо на 10 минут", () -> {
-                    king.serverLevel().setWeatherParameters(12000, 0, false, false);
+                    (ServerLevel) king.level().setWeatherParameters(12000, 0, false, false);
                     announce("Король приказал: отныне ясная погода!");
                 }),
                 new Menus.Button(Items.WATER_BUCKET, "Дождь", "Дождь на 10 минут", () -> {
-                    king.serverLevel().setWeatherParameters(0, 12000, true, false);
+                    (ServerLevel) king.level().setWeatherParameters(0, 12000, true, false);
                     announce("Король повелел вызвать дождь!");
                 }),
-                new Menus.Button(Items.LIGHTNING_ROD, "Гроза", "Гроза на 5 минут", () -> {
-                    king.serverLevel().setWeatherParameters(0, 6000, true, true);
+                new Menus.Button(Items.TRIDENT, "Гроза", "Гроза на 5 минут", () -> {
+                    (ServerLevel) king.level().setWeatherParameters(0, 6000, true, true);
                     announce("Король повелел: да начнётся гроза!");
                 }),
                 new Menus.Button(Items.ARROW, "Назад", "К управлению миром", () -> open(king))
@@ -70,9 +70,10 @@ final class WorldAuthority {
 
     private void bless(ServerPlayer king) {
         if (!requireKing(king)) return;
+        if (!charge(king, 12)) return;
         blessingTicks = 20 * 60;
         announce("Король благословил землю! Культуры рядом с ним растут быстрее в течение минуты.");
-        king.serverLevel().sendParticles(ParticleTypes.HAPPY_VILLAGER, king.getX(), king.getY() + 1,
+        (ServerLevel) king.level().sendParticles(ParticleTypes.HAPPY_VILLAGER, king.getX(), king.getY() + 1,
                 king.getZ(), 50, 8, 3, 8, 0.1);
     }
 
@@ -87,17 +88,19 @@ final class WorldAuthority {
     private void disaster(ServerPlayer king) {
         if (!requireKing(king)) return;
         if (disasterTicks > 0) { Abilities.tell(king, "Бедствие уже активно или ещё перезаряжается."); return; }
+        if (!charge(king, 25)) return;
         disasterTicks = 20 * 180;
-        spawnRing(king, EntityType.ZOMBIE, 4);
-        spawnRing(king, EntityType.SKELETON, 2);
+        spawnRing(king, entityType("zombie"), 4);
+        spawnRing(king, entityType("skeleton"), 2);
         announce("КОРОЛЕВСКОЕ БЕДСТВИЕ: началось нашествие!");
     }
 
     private void omen(ServerPlayer king) {
         if (!requireKing(king)) return;
         if (omenTicks > 0) { Abilities.tell(king, "Небесное знамение ещё перезаряжается."); return; }
+        if (!charge(king, 7)) return;
         omenTicks = 20 * 120;
-        ServerLevel level = king.serverLevel();
+        ServerLevel level = (ServerLevel) king.level();
         level.sendParticles(ParticleTypes.END_ROD, king.getX(), king.getY() + 18, king.getZ(),
                 180, 18, 3, 18, 0.08);
         level.sendParticles(ParticleTypes.FIREWORK, king.getX(), king.getY() + 16, king.getZ(),
@@ -107,23 +110,26 @@ final class WorldAuthority {
 
     private void guard(ServerPlayer king, int count) {
         if (!requireKing(king)) return;
+        if (game.economy().treasury() < 19) { charge(king, 19); return; }
         int made = 0;
         for (int i = 0; i < count; i++) {
-            Entity entity = EntityType.WOLF.create(king.serverLevel(), EntitySpawnReason.COMMAND);
+            Entity entity = entityType("wolf").create((ServerLevel) king.level(), EntitySpawnReason.COMMAND);
             if (entity instanceof Wolf wolf) {
                 double angle = Math.PI * 2 * i / count;
-                wolf.moveTo(king.getX() + Math.cos(angle) * 2, king.getY(), king.getZ() + Math.sin(angle) * 2,
-                        king.getYRot(), 0);
+                wolf.setPos(king.getX() + Math.cos(angle) * 2, king.getY(), king.getZ() + Math.sin(angle) * 2);
+                wolf.setYRot(king.getYRot());
                 wolf.tame(king);
-                if (king.serverLevel().addFreshEntity(wolf)) made++;
+                if ((ServerLevel) king.level().addFreshEntity(wolf)) made++;
             }
         }
+        if (made > 0) game.economy().spendTreasury(19);
         Abilities.tell(king, "Королевская гвардия призвана: " + made + " волков.");
         announce("Королевская гвардия прибыла защищать монарха!");
     }
 
     private void villageDecree(ServerPlayer king) {
         if (!requireKing(king)) return;
+        if (!charge(king, 12)) return;
         announce("Королевский указ деревням: жители обязаны подготовить поставки ресурсов для казны!");
         Abilities.tell(king, "Первая версия указа объявляет поставку всем игрокам; учёт ресурсов деревень будет расширен отдельно.");
     }
@@ -140,31 +146,36 @@ final class WorldAuthority {
             return false;
         }
         EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getValue(id);
-        if (type == null || type == EntityType.PLAYER) {
+        if (type == null || id.equals(Identifier.parse("minecraft:player"))) {
             Abilities.tell(king, "Этот тип существа нельзя призвать.");
             return false;
         }
+        int requested = Math.min(10, Math.max(1, count));
+        long price = requested * 2L;
+        if (game.economy().treasury() < price) { charge(king, price); return false; }
         int made = 0;
-        for (int i = 0; i < Math.min(10, Math.max(1, count)); i++) {
-            Entity entity = type.create(king.serverLevel(), EntitySpawnReason.COMMAND);
+        for (int i = 0; i < requested; i++) {
+            Entity entity = type.create((ServerLevel) king.level(), EntitySpawnReason.COMMAND);
             if (entity == null) continue;
             double angle = i * 2.399963;
-            entity.moveTo(king.getX() + Math.cos(angle) * (1.5 + i * 0.25),
-                    king.getY(), king.getZ() + Math.sin(angle) * (1.5 + i * 0.25), king.getYRot(), 0);
-            if (king.serverLevel().addFreshEntity(entity)) made++;
+            entity.setPos(king.getX() + Math.cos(angle) * (1.5 + i * 0.25),
+                    king.getY(), king.getZ() + Math.sin(angle) * (1.5 + i * 0.25));
+            entity.setYRot(king.getYRot());
+            if ((ServerLevel) king.level().addFreshEntity(entity)) made++;
         }
-        Abilities.tell(king, "По королевскому приказу призвано: " + made + " × " + id);
+        if (made > 0) game.economy().spendTreasury(made * 2L);
+        Abilities.tell(king, "По королевскому приказу призвано: " + made + " × " + id + " (цена " + (made * 2) + " МВ)");
         return made > 0;
     }
 
     private void spawnRing(ServerPlayer king, EntityType<?> type, int count) {
         for (int i = 0; i < count; i++) {
-            Entity entity = type.create(king.serverLevel(), EntitySpawnReason.EVENT);
+            Entity entity = type.create((ServerLevel) king.level(), EntitySpawnReason.EVENT);
             if (entity == null) continue;
             double angle = Math.PI * 2 * i / count;
-            entity.moveTo(king.getX() + Math.cos(angle) * 7, king.getY(), king.getZ() + Math.sin(angle) * 7,
-                    king.getYRot(), 0);
-            king.serverLevel().addFreshEntity(entity);
+            entity.setPos(king.getX() + Math.cos(angle) * 7, king.getY(), king.getZ() + Math.sin(angle) * 7);
+            entity.setYRot(king.getYRot());
+            (ServerLevel) king.level().addFreshEntity(entity);
         }
     }
 
@@ -180,7 +191,7 @@ final class WorldAuthority {
     }
 
     private void growNearbyCrops(ServerPlayer king) {
-        ServerLevel level = king.serverLevel();
+        ServerLevel level = (ServerLevel) king.level();
         BlockPos center = king.blockPosition();
         int grown = 0;
         for (int dx = -8; dx <= 8 && grown < 12; dx++) {
@@ -189,7 +200,7 @@ final class WorldAuthority {
                     BlockPos pos = center.offset(dx, dy, dz);
                     BlockState state = level.getBlockState(pos);
                     if (state.getBlock() instanceof CropBlock crop && crop.getAge(state) < crop.getMaxAge()
-                            && level.random.nextInt(3) == 0) {
+                            && level.getRandom().nextInt(3) == 0) {
                         level.setBlock(pos, crop.getStateForAge(crop.getAge(state) + 1), 2);
                         grown++;
                     }
@@ -198,6 +209,16 @@ final class WorldAuthority {
         }
         if (grown > 0) level.sendParticles(ParticleTypes.HAPPY_VILLAGER, king.getX(), king.getY() + 1,
                 king.getZ(), 8, 4, 2, 4, 0.02);
+    }
+
+    private EntityType<?> entityType(String path) {
+        return BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.fromNamespaceAndPath("minecraft", path));
+    }
+
+    private boolean charge(ServerPlayer king, long price) {
+        if (game.economy().spendTreasury(price)) return true;
+        Abilities.tell(king, "В казне недостаточно средств. Требуется " + price + " МВ.");
+        return false;
     }
 
     private void announce(String message) {
