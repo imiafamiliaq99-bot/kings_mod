@@ -83,7 +83,7 @@ final class RoyalDecrees {
         for (String id : ids) {
             String name = displayName(id);
             boolean enabled = active.contains(id);
-            buttons.add(new Menus.Button(icon, (enabled ? "§a[ЗАПРЕЩЕНО] " : "§7[РАЗРЕШЕНО] ") + name,
+            buttons.add(new Menus.Button(icon, (enabled ? "ЗАПРЕЩЕНО: " : "РАЗРЕШЕНО: ") + name,
                     "Нажмите, чтобы " + (enabled ? "отменить" : "ввести") + " запрет",
                     () -> {
                         toggleKnown(law, id);
@@ -91,6 +91,7 @@ final class RoyalDecrees {
                         openMobList(king, law);
                     }));
         }
+        buttons.add(new Menus.Button(Items.ARROW, "Назад", "К списку указов", () -> open(king)));
         Menus.open(king, law.equals("kill") ? "Запрет убийства" : "Запрет появления", buttons);
     }
 
@@ -108,6 +109,7 @@ final class RoyalDecrees {
                         openBlockList(king);
                     }));
         }
+        buttons.add(new Menus.Button(Items.ARROW, "Назад", "К списку указов", () -> open(king)));
         Menus.open(king, "Запрет добычи", buttons);
     }
 
