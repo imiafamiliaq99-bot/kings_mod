@@ -45,6 +45,6 @@ final class CrownItems {
         // Прежний шлем не пропадает: кладём в инвентарь или роняем рядом.
         ItemStack old = head.copy();
         player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(CROWN));
-        if (!old.isEmpty() && !inventory.add(old)) player.drop(old, false);
+        if (!old.isEmpty()) inventory.placeItemBackInInventory(old);
     }
 }
