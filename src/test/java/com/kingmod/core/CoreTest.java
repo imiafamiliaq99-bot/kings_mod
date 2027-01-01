@@ -1,0 +1,73 @@
+package com.kingmod.core;
+
+import java.nio.file.*;
+import java.util.*;
+
+public final class CoreTest {
+    static int checks;
+
+    static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
+        checks++;
+    }
+
+    public static void main(String[] args) throws Exception {
+        KingConfig cfg = KingConfig.defaults();
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID();
+        List<UUID> changes = new ArrayList<>();
+        Monarchy m = new Monarchy(cfg, new Random(1), 0, (old, now) -> changes.add(now));
+
+        m.tick();
+        check(m.king().isEmpty(), "без игроков нет короля");
+        m.join(a);
+        check(m.isKing(a), "единственный игрок — король");
+        for (int i = 0; i < 1200; i++) m.tick();
+        check(m.isKing(a) && m.secondsLeft() == 60 && changes.size() == 1, "переизбрание не сбрасывает правление");
+        m.join(b);
+        Set<UUID> seen = new HashSet<>();
+        for (int i = 0; i < 1200 * 100; i++) {
+            m.tick();
+            seen.add(m.king().orElseThrow());
+        }
+        check(seen.size() == 2, "оба игрока бывают королями");
+        UUID king = m.king().orElseThrow();
+        m.leave(king);
+        check(m.king().isPresent() && !m.isKing(king), "выход короля — новый король");
+        m.leave(m.king().orElseThrow());
+        check(m.king().isEmpty(), "все вышли");
+
+        Economy e = new Economy();
+        check(!e.purchase(a, 10, () -> true), "без денег купить нельзя");
+        check(e.rewardOnce("k", a, 100) && !e.rewardOnce("k", a, 100), "награда один раз");
+        check(!e.purchase(a, 30, () -> false) && e.balance(a) == 100, "товар не выдан — деньги целы");
+        check(e.purchase(a, 30, () -> true) && e.balance(a) == 70 && e.treasury() == 30, "покупка");
+        check(!e.payFromTreasury(b, 31) && e.payFromTreasury(b, 30) && e.balance(b) == 30, "чаевые из казны");
+        e.stipend(1000, 500);
+        check(e.treasury() == 500, "лимит казны");
+
+        QuestBoard q = new QuestBoard(e);
+        check(q.assign(1, QuestType.POTATOES, b) && !q.assign(2, QuestType.BOW, b), "одно поручение");
+        check(!q.progress(b, QuestType.BOW, 10), "чужой тип не засчитан");
+        check(!q.progress(b, QuestType.POTATOES, 15) && q.progress(b, QuestType.POTATOES, 5), "выполнение");
+        check(!q.progress(b, QuestType.POTATOES, 16) && e.balance(b) == 45, "нет повторной выплаты");
+        q.assign(3, QuestType.BOW, a);
+        for (int i = 0; i < 90 * 20; i++) q.tick();
+        check(q.of(a).isEmpty(), "поручение просрочено");
+
+        Path dir = Files.createTempDirectory("king");
+        Path file = dir.resolve("economy.properties");
+        EconomyStore.save(file, e.save());
+        Economy r = Economy.load(EconomyStore.load(file));
+        check(r.balance(a) == e.balance(a) && r.balance(b) == 45 && r.treasury() == 500, "сохранение балансов");
+        check(!r.rewardOnce("k", a, 100), "защита от повтора после перезапуска");
+
+        Court c = new Court();
+        c.toggle(a, Court.Role.BODYGUARD);
+        c.toggle(b, Court.Role.BODYGUARD);
+        check(!c.has(a, Court.Role.BODYGUARD) && c.has(b, Court.Role.BODYGUARD), "один телохранитель");
+        c.clear();
+        check(!c.has(b, Court.Role.BODYGUARD), "роли сброшены");
+
+        System.out.println("OK: " + checks + " проверок пройдено");
+    }
+}
