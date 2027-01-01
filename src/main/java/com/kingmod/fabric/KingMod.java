@@ -140,6 +140,7 @@ public final class KingMod implements ModInitializer {
     private boolean isProtected(LivingEntity entity, DamageSource source) {
         return game != null && entity instanceof ServerPlayer player
                 && game.monarchy().isKing(player.getUUID())
+                && !game.challenges().isDueling(player.getUUID())
                 && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 }
