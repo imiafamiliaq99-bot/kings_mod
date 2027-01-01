@@ -29,6 +29,8 @@ final class Justice {
     private final Map<UUID, Cell> cells = new HashMap<>();
     private final Map<UUID, Integer> sentenced = new HashMap<>();
     private final Map<UUID, Integer> assaults = new HashMap<>();
+    private final Map<UUID, Integer> bowRequests = new HashMap<>();
+    private final Map<UUID, Integer> kneeling = new HashMap<>();
     private record Disguise(Entity proxy, int until) {}
     private final Map<UUID, Disguise> disguises = new HashMap<>();
     private static final Identifier SHRINK_ID = Identifier.fromNamespaceAndPath(KingMod.ID, "punishment_shrink");
@@ -94,6 +96,18 @@ final class Justice {
         Abilities.sound(p, SoundEvents.ANVIL_LAND);
         game.save();
     }
+
+    void demandBow(ServerPlayer king, ServerPlayer target) {
+        if (!game.monarchy().isKing(king.getUUID()) || king == target) {
+            Abilities.tell(king, "Требовать поклон может только король у другого игрока.");
+            return;
+        }
+        bowRequests.put(target.getUUID(), now + 5 * 20);
+        Abilities.tell(target, "Король требует поклониться! Нажмите Shift в течение 5 секунд.");
+        Abilities.tell(king, "Требование поклона отправлено игроку " + target.getGameProfile().name() + ".");
+    }
+
+    boolean kneeling(UUID id) { return kneeling.getOrDefault(id, 0) > now; }
 
     void automaticBowFailure(ServerPlayer p) {
         long taken = game.economy().fine(p.getUUID(), 5);
@@ -167,6 +181,27 @@ final class Justice {
 
     void tick() {
         now++;
+        Iterator<Map.Entry<UUID, Integer>> bows = bowRequests.entrySet().iterator();
+        while (bows.hasNext()) {
+            var entry = bows.next();
+            ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
+            if (p != null && p.isShiftKeyDown()) {
+                bows.remove();
+                Abilities.tell(p, "Поклон принят. Король доволен.");
+            } else if (entry.getValue() <= now) {
+                bows.remove();
+                if (p != null) {
+                    kneeling.put(p.getUUID(), now + 30 * 20);
+                    Abilities.tell(p, "Вы не поклонились королю. Наказание: обязательный поклон на 30 секунд.");
+                }
+            }
+        }
+        kneeling.entrySet().removeIf(entry -> {
+            if (entry.getValue() > now) return false;
+            ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
+            if (p != null) Abilities.tell(p, "Наказание окончено. Вы можете встать.");
+            return true;
+        });
         shrunk.entrySet().removeIf(entry -> {
             if (entry.getValue() > now) return false;
             ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
@@ -205,6 +240,8 @@ final class Justice {
         UUID id = p.getUUID();
         cells.remove(id);
         sentenced.remove(id);
+        bowRequests.remove(id);
+        kneeling.remove(id);
         shrunk.remove(id);
         var attribute = p.getAttribute(Attributes.SCALE);
         if (attribute != null) attribute.removeModifier(SHRINK_ID);
@@ -214,6 +251,8 @@ final class Justice {
     void amnesty() {
         cells.clear();
         sentenced.clear();
+        bowRequests.clear();
+        kneeling.clear();
         game.server().getPlayerList().getPlayers().forEach(p -> game.abilities().pardon(p.getUUID()));
     }
 }
