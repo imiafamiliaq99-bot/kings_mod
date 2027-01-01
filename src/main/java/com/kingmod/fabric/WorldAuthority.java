@@ -54,17 +54,17 @@ final class WorldAuthority {
         Menus.open(king, "Королевская погода", List.of(
                 new Menus.Button(Items.SUNFLOWER, "Ясная погода", "Цена: 5 МВ; ясно на 10 минут", () -> {
                     if (!charge(king, 5)) return;
-                    ((ServerLevel) king.level()).setWeatherParameters(12000, 0, false, false);
+                    king.getServer().setWeatherParameters(12000, 0, false, false);
                     announce("Король приказал: отныне ясная погода!");
                 }),
                 new Menus.Button(Items.WATER_BUCKET, "Дождь", "Цена: 5 МВ; дождь на 10 минут", () -> {
                     if (!charge(king, 5)) return;
-                    ((ServerLevel) king.level()).setWeatherParameters(0, 12000, true, false);
+                    king.getServer().setWeatherParameters(0, 12000, true, false);
                     announce("Король повелел вызвать дождь!");
                 }),
                 new Menus.Button(Items.TRIDENT, "Гроза", "Цена: 10 МВ; гроза на 5 минут", () -> {
                     if (!charge(king, 10)) return;
-                    ((ServerLevel) king.level()).setWeatherParameters(0, 6000, true, true);
+                    king.getServer().setWeatherParameters(0, 6000, true, true);
                     announce("Король повелел: да начнётся гроза!");
                 }),
                 new Menus.Button(Items.ARROW, "Назад", "К управлению миром", () -> open(king))
