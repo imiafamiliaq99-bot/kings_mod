@@ -156,16 +156,18 @@ final class ChallengeGames {
     private boolean canCastle(boolean white,boolean kingSide){
         int y=white?0:7, bit=white?(kingSide?1:2):(kingSide?4:8);
         char k=white?'K':'k',r=white?'R':'r';
-        int kx=4,rx=kingSide?7:0;
-        if((chessCastleRights&bit)==0||board[y][kx]!=k||board[y][rx]!=r||inCheck(white))return false;
+        int rx=kingSide?7:0;
+        if((chessCastleRights&bit)==0||board[y][4]!=k||board[y][rx]!=r||inCheck(white))return false;
         int[] empty=kingSide?new int[]{5,6}:new int[]{1,2,3};
         for(int x:empty)if(board[y][x]!='.')return false;
+        char[][] backup=copyBoard();
         int transit=kingSide?5:3,dest=kingSide?6:2;
-        return !attackedBy(!white,transit,y)&&!attackedBy(!white,dest,y);
-    }
-    private boolean attackedBy(boolean white,int X,int Y){
-        for(int y=0;y<8;y++)for(int x=0;x<8;x++){char p=board[y][x];if(p!='.'&&Character.isUpperCase(p)!=white&&attacks(p,x,y,X,Y))return true;}
-        return false;
+        board[y][4]='.';board[y][transit]=k;
+        boolean transitSafe=!inCheck(white);
+        board[y][transit]='.';board[y][dest]=k;
+        boolean destinationSafe=!inCheck(white);
+        restoreBoard(backup);
+        return transitSafe&&destinationSafe;
     }
     private boolean chessShape(char p,int x,int y,int X,int Y){
         int dx=X-x,dy=Y-y,ax=Math.abs(dx),ay=Math.abs(dy); char q=Character.toLowerCase(p);boolean white=Character.isUpperCase(p);int dir=white?1:-1;
@@ -176,7 +178,7 @@ final class ChallengeGames {
             return false;
         }
         if(q=='n')return ax*ay==2;
-        if(q=='k'){if(ay==0&&ax==2)return canCastle(white,dx>0);return Math.max(ax,ay)==1;}
+        if(q=='k'){if(ay==0&&ax==2)return x==4&&y==(white?0:7)&&canCastle(white,dx>0);return Math.max(ax,ay)==1;}
         if(q=='r'&&dx!=0&&dy!=0)return false;if(q=='b'&&ax!=ay)return false;if(q=='q'&&!(dx==0||dy==0||ax==ay))return false;
         if(q=='r'||q=='b'||q=='q'){int sx=Integer.signum(dx),sy=Integer.signum(dy);int cx=x+sx,cy=y+sy;while(cx!=X||cy!=Y){if(board[cy][cx]!='.')return false;cx+=sx;cy+=sy;}return true;}
         return false;
@@ -359,21 +361,22 @@ final class ChallengeGames {
     private void nextQuestion(long now){
         question=quizDeck.get(questionIndex%quizDeck.size());questionIndex++;questionDeadline=now+20*20;
     }
+    String tick(long now){ return tick(now,null,null); }
     String tick(long now,ServerPlayer challengerPlayer,ServerPlayer kingPlayer){
         if(game==KingChallenges.Game.PING_PONG&&!finished&&challengerPlayer!=null&&kingPlayer!=null
                 &&challengerPlayer.level()==kingPlayer.level()){
             if(pingServeWait>0)pingServeWait--;
-            else if(pingWaitingPlayer>=0){
-                if(now>pingDeadline){String msg=awardPingPoint(1-pingWaitingPlayer);if(finished)return msg;}
-            } else {
+            else if(pingWaitingPlayer>=0&&now>pingDeadline){
+                String msg=awardPingPoint(1-pingWaitingPlayer);if(finished)return msg;
+            } else if(pingWaitingPlayer<0){
                 pingT+=pingDirection*pingSpeed;
-                double x=challengerPlayer.getX()+(kingPlayer.getX()-challengerPlayer.getX())*pingT;
-                double y=Math.max(challengerPlayer.getY(),kingPlayer.getY())+1.25;
-                double z=challengerPlayer.getZ()+(kingPlayer.getZ()-challengerPlayer.getZ())*pingT;
-                challengerPlayer.level().sendParticles(ParticleTypes.SNOWFLAKE,x,y,z,2,0.015,0.015,0.015,0);
                 if(pingT<=0.08){pingT=0.08;pingWaitingPlayer=0;pingDeadline=now+12;}
                 else if(pingT>=0.92){pingT=0.92;pingWaitingPlayer=1;pingDeadline=now+12;}
             }
+            double x=challengerPlayer.getX()+(kingPlayer.getX()-challengerPlayer.getX())*pingT;
+            double y=Math.max(challengerPlayer.getY(),kingPlayer.getY())+1.25;
+            double z=challengerPlayer.getZ()+(kingPlayer.getZ()-challengerPlayer.getZ())*pingT;
+            challengerPlayer.level().sendParticles(ParticleTypes.SNOWFLAKE,x,y,z,2,0.015,0.015,0.015,0);
         }
         if(game==KingChallenges.Game.QUIZ&&!finished&&now>questionDeadline){
             quizRound++;if(quizRound>=10){finished=true;result=quizChallenger==quizKing?Result.DRAW:quizChallenger>quizKing?Result.CHALLENGER:Result.KING;return "Время вышло. Викторина завершена: "+quizChallenger+":"+quizKing+". "+resultText();}
