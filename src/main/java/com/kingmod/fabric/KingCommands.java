@@ -35,6 +35,20 @@ final class KingCommands {
                     else Abilities.tell(p, "Поручения назначает только король");
                 }))
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
+                .then(Commands.literal("world").executes(c -> {
+                    games.get().worldAuthority().open(c.getSource().getPlayerOrException());
+                    return 1;
+                }))
+                .then(Commands.literal("summon")
+                        .then(Commands.argument("entity_id", StringArgumentType.word())
+                                .executes(c -> games.get().worldAuthority().summon(
+                                        c.getSource().getPlayerOrException(),
+                                        StringArgumentType.getString(c, "entity_id"), 1) ? 1 : 0)
+                                .then(Commands.argument("count", IntegerArgumentType.integer(1, 10))
+                                        .executes(c -> games.get().worldAuthority().summon(
+                                                c.getSource().getPlayerOrException(),
+                                                StringArgumentType.getString(c, "entity_id"),
+                                                IntegerArgumentType.getInteger(c, "count")) ? 1 : 0))))
                 .then(Commands.literal("law")
                         .executes(c -> {
                             ServerPlayer p = c.getSource().getPlayerOrException();
