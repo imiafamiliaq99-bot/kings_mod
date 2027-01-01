@@ -3,7 +3,9 @@ package com.kingmod.fabric.client;
 import com.kingmod.fabric.HudPayload;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import org.lwjgl.glfw.GLFW;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.minecraft.client.KeyMapping;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -18,20 +20,22 @@ public final class KingModClient implements ClientModInitializer {
         return state != null && state.reversed();
     }
     public static boolean mustKneel() { return state != null && state.kneeling(); }
-    private static boolean rWasDown;
+    private static final KeyMapping CHALLENGE_KEY = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+            "key.kingmod.challenge", InputConstants.Type.KEYBOARD, InputConstants.KEY_R,
+            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("kingmod", "main"))));
 
     @Override
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) -> state = payload);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { state = null; rWasDown = false; });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { state = null; });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (client.player == null || client.level == null) { rWasDown = false; return; }
-            boolean down = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_R) == GLFW.GLFW_PRESS;
-            if (down && !rWasDown && client.crosshairPickEntity instanceof net.minecraft.world.entity.player.Player target
-                    && state != null && target.getName().getString().equals(state.king())) {
-                client.player.connection.sendCommand("king challenge");
+            while (CHALLENGE_KEY.consumeClick()) {
+                if (client.player != null && client.level != null
+                        && client.crosshairPickEntity instanceof net.minecraft.world.entity.player.Player target
+                        && state != null && target.getName().getString().equals(state.king())) {
+                    client.player.connection.sendCommand("king challenge");
+                }
             }
-            rWasDown = down;
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("kingmod", "panel"),
                 (graphics, delta) -> draw(graphics));
