@@ -34,7 +34,6 @@ final class KingGame {
     private final Shop shop;
     private final Custom custom;
     private final Justice justice;
-    private final CasinoMenu casino;
     private final Events events;
     private final RoyalDecrees decrees;
     private final WorldAuthority worldAuthority;
@@ -60,7 +59,6 @@ final class KingGame {
         this.shop = new Shop(this);
         this.custom = new Custom(this);
         this.justice = new Justice(this);
-        this.casino = new CasinoMenu(this);
         this.events = new Events(this, configProperties());
         this.decrees = new RoyalDecrees(this, data);
         this.worldAuthority = new WorldAuthority(this);
@@ -76,7 +74,6 @@ final class KingGame {
     KingConfig config() { return config; }
     Custom custom() { return custom; }
     Justice justice() { return justice; }
-    CasinoMenu casino() { return casino; }
     RoyalDecrees decrees() { return decrees; }
     WorldAuthority worldAuthority() { return worldAuthority; }
     KingChallenges challenges() { return challenges; }
@@ -175,7 +172,6 @@ final class KingGame {
         shop.tick();
         custom.tick(king);
         justice.tick();
-        casino.tick();
         events.tick(king);
         decrees.tick();
         worldAuthority.tick();
