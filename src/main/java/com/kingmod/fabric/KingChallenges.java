@@ -16,7 +16,7 @@ final class KingChallenges {
         CHECKERS("Шашки", Items.REDSTONE, "Сыграйте партию в шашки."),
         BACKGAMMON("Нарды", Items.BARREL, "Сыграйте партию в нарды."),
         PING_PONG("Пинг-понг", Items.SLIME_BALL, "Сыграйте матч до 11 очков (разница минимум 2)."),
-        PARKOUR("Полоса препятствий", Items.FEATHER, "Соревнуйтесь на полосе препятствий.");
+        QUIZ("Королевская викторина", Items.WRITABLE_BOOK, "Соревнуйтесь в вопросах на эрудицию.");
 
         final String title;
         final net.minecraft.world.item.Item icon;
