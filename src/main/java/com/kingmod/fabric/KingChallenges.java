@@ -82,8 +82,8 @@ final class KingChallenges {
         Abilities.tell(challenger, "Вызов отправлен королю: " + type.title + ". Ожидайте ответа.");
         Abilities.tell(king, challenger.getGameProfile().name() + " вызывает вас на испытание: " + type.title + ".");
         Menus.open(king, "Вызов на трон", java.util.List.of(
-                new Menus.Button(Items.LIME_DYE, "Принять", type.instructions, () -> accept(king)),
-                new Menus.Button(Items.RED_DYE, "Отказаться", "Сохранить трон без состязания", () -> refuse(king))
+                new Menus.Button(Items.EMERALD, "Принять", type.instructions, () -> accept(king)),
+                new Menus.Button(Items.BARRIER, "Отказаться", "Сохранить трон без состязания", () -> refuse(king))
         ));
     }
 
