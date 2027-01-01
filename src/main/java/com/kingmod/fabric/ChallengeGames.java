@@ -156,7 +156,7 @@ final class ChallengeGames {
         int dx=b[0]-a[0],dy=b[1]-a[1],dir=white?1:-1;boolean crowned=Character.isUpperCase(p);
         boolean capture=Math.abs(dx)==2&&Math.abs(dy)==2;
         if(capture){char mid=board[a[1]+dy/2][a[0]+dx/2];if(mid=='.'||(white?Character.isLowerCase(mid):Character.isUpperCase(mid)))return "На пути нет шашки соперника.";}
-        else if(Math.abs(dx)!=1||Math.abs(dy)!=1||(!king&&Integer.signum(dy)!=dir))return "Недопустимый ход.";
+        else if(Math.abs(dx)!=1||Math.abs(dy)!=1||(!crowned&&Integer.signum(dy)!=dir))return "Недопустимый ход.";
         if(hasCapture(white)&&!capture)return "Взятие обязательно.";
         board[b[1]][b[0]]=p;board[a[1]][a[0]]='.';if(capture)board[a[1]+dy/2][a[0]+dx/2]='.';
         if((white&&b[1]==7)||(!white&&b[1]==0))board[b[1]][b[0]]=white?'W':'B';
@@ -181,7 +181,7 @@ final class ChallengeGames {
         return "Выпало "+a+" и "+b+". Ваши ходы: /king match move <от 1-24> <на 1-24>. "+pointsText();
     }
     private String backgammonMove(ServerPlayer p,String from,String to){
-        int a,b;try{a=Integer.parseInt(from)-1;b=to.equalsIgnoreCase("off")?(player.getUUID().equals(challenger)?24:-1):Integer.parseInt(to)-1;}catch(Exception e){return "Используйте пункты 1-24 и off для снятия шашки.";}
+        int a,b;try{a=Integer.parseInt(from)-1;b=to.equalsIgnoreCase("off")?(p.getUUID().equals(challenger)?24:-1):Integer.parseInt(to)-1;}catch(Exception e){return "Используйте пункты 1-24 и off для снятия шашки.";}
         if(a<0||a>23||b< -1||b>24||dice.isEmpty())return "Сначала бросьте кубики и укажите пункты 1-24.";
         boolean white=p.getUUID().equals(challenger);int sign=white?1:-1;int distance=bearingOff ? (white?24-a:a+1) : Math.abs(b-a);
         boolean bearingOff = white ? b==24 && a+distance>=24 : b==-1 && a-distance<0;\n        if((!bearingOff && ((white&&b<=a)||(!white&&b>=a))) || !dice.remove(Integer.valueOf(distance)))return "Ход не соответствует направлению или значению кубика.";
@@ -191,7 +191,7 @@ final class ChallengeGames {
         backgammon[b]+=sign;
         int total=0;for(int n:backgammon)if(n*sign>0)total+=n*sign;
         if(total==0){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Все шашки соперника выведены. Победа "+name(p.getUUID())+".";}
-        if(dice.isEmpty()){turn=white?king:challenger;return "Ход завершён. "+pointsText();}
+        if(dice.isEmpty()){turn=white?king:challenger;return "Ход завершён. "+status(0);}
         return "Ход принят. Остались значения кубиков "+dice+". "+pointsText();
     }
 
