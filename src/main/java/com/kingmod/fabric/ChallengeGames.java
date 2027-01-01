@@ -173,7 +173,7 @@ final class ChallengeGames {
         turn=white?this.king:challenger;return boardText();
     }
     private boolean hasCapture(boolean white){for(int y=0;y<8;y++)for(int x=0;x<8;x++)if(ownChecker(board[y][x],white)&&hasCaptureFrom(x,y,white))return true;return false;}
-    private boolean hasCaptureFrom(int x,int y,boolean white){char p=board[y][x];int dir=white?1:-1;for(int dx:new int[]{-2,2})for(int dy:new int[]{-2,2}){int X=x+dx,Y=y+dy;if(!inside(X,Y)||board[Y][X]!='.')continue;if(!Character.isUpperCase(p)&&Integer.signum(dy)!=dir)continue;char m=board[y+dy/2][x+dx/2];if(m!='.'&&(white?(m=='b'||m=='B'):(m=='w'||m=='W')))return true;}return false;}
+    private boolean hasCaptureFrom(int x,int y,boolean white){char p=board[y][x];int dir=white?1:-1;for(int dx:new int[]{-2,2})for(int dy:new int[]{-2,2}){int X=x+dx,Y=y+dy;if(!inside(X,Y)||board[Y][X]!='.')continue;char m=board[y+dy/2][x+dx/2];if(m!='.'&&(white?(m=='b'||m=='B'):(m=='w'||m=='W')))return true;}return false;}
     private boolean ownChecker(char p,boolean white){return white?(p=='w'||p=='W'):(p=='b'||p=='B');}
     private boolean hasAnyCheckers(boolean white){for(char[] row:board)for(char p:row)if(ownChecker(p,white))return true;return false;}
     private boolean hasAnyMove(boolean white){for(int y=0;y<8;y++)for(int x=0;x<8;x++)if(ownChecker(board[y][x],white)){if(hasCaptureFrom(x,y,white))return true;int dir=white?1:-1;for(int dx:new int[]{-1,1})for(int dy:new int[]{-1,1})if(inside(x+dx,y+dy)&&board[y+dy][x+dx]=='.'&&(Character.isUpperCase(board[y][x])||Integer.signum(dy)==dir))return true;}return false;}
@@ -219,6 +219,30 @@ final class ChallengeGames {
         if(dice.isEmpty()){turn=white?king:challenger;return "Ход завершён. "+status(0);}
         return "Ход принят. Остались значения кубиков "+dice+". "+pointsText();
     }
+    String pass(ServerPlayer player){
+        if(game!=KingChallenges.Game.BACKGAMMON)return "Пропуск хода доступен только в нардах.";
+        if(!participant(player)||!turn.equals(player.getUUID()))return "Сейчас не ваш ход.";
+        if(dice.isEmpty())return "Сначала бросьте кубики.";
+        boolean white=player.getUUID().equals(challenger), sign=white;
+        int direction=white?1:-1, side=white?0:1;
+        boolean canMove=false;
+        if(bar[side]>0){
+            for(int die:dice){int target=white?die-1:24-die;if(target>=0&&target<24&&backgammon[target]*(white?1:-1)>=-1)canMove=true;}
+        } else {
+            for(int from=0;from<24;from++)if(backgammon[from]*(white?1:-1)>0){
+                for(int die:dice){int to=from+direction*die;
+                    if(to>=0&&to<24&&backgammon[to]*(white?1:-1)>=-1)canMove=true;
+                    else if((white&&to>=24)||(!white&&to<0)){
+                        boolean home=true;for(int i=0;i<24;i++)if(backgammon[i]*(white?1:-1)>0&&(white?i<18:i>5))home=false;
+                        if(home&&(white?from>=18:from<=5))canMove=true;
+                    }
+                }
+            }
+        }
+        if(canMove)return "У вас есть возможный ход. Используйте один из кубиков: "+dice+".";
+        dice.clear();turn=white?king:challenger;return "Нет допустимых ходов. Очередь переходит сопернику. "+status(0);
+    }
+
     String point(ServerPlayer player,String side){
         if(game!=KingChallenges.Game.PING_PONG)return "Подсчёт очков доступен только в пинг-понге.";
         if(!participant(player))return "Вы не участник.";
