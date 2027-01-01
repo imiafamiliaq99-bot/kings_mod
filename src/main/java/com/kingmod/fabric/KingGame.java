@@ -149,6 +149,7 @@ final class KingGame {
 
     void leave(ServerPlayer player) {
         abilities.forget(player);
+        justice.forget(player);
         RoyalItems.enforce(player, false, null);
         monarchy.leave(player.getUUID());
         save();
