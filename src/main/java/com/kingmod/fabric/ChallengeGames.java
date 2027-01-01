@@ -2,11 +2,11 @@ package com.kingmod.fabric;
 
 import java.util.*;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.core.particles.ParticleTypes;
 
 /**
  * Серверная логика королевских состязаний.
- * Координаты досок: a1-h8. В шахматах реализованы обычные ходы фигур и шах/мат;
- * рокировка и взятие на проходе пока не поддерживаются.
+ * Координаты досок: a1-h8. Шахматы поддерживают рокировку и взятие на проходе.
  */
 final class ChallengeGames {
     enum Result { NONE, KING, CHALLENGER, DRAW }
@@ -39,7 +39,10 @@ final class ChallengeGames {
     private UUID turn;
     private final char[][] board = new char[8][8];
     private final int[] ping = new int[2];
-    private final Map<UUID,String> pingVotes = new HashMap<>();
+    private double pingT = 0.5, pingSpeed = 0.025;
+    private int pingDirection = -1, pingWaitingPlayer = -1, pingServeWait;
+    private long pingDeadline;
+    private int chessCastleRights = 15, chessEpX = -1, chessEpY = -1;
     private int quizRound, quizChallenger, quizKing, questionIndex;
     private long questionDeadline;
     private Question question;
@@ -82,7 +85,7 @@ final class ChallengeGames {
         return switch(game) {
             case CHESS, CHECKERS -> boardText();
             case BACKGAMMON -> "Нарды: "+pointsText()+"\nСнято: претендент "+borneOff[0]+"/15, король "+borneOff[1]+"/15. Ход: "+name(turn)+". /king match roll, затем /king match move <от 1-24> <на 1-24|off>.";
-            case PING_PONG -> "Пинг-понг: претендент "+ping[0]+" : "+ping[1]+" король. До 11 очков с разницей 2. Оба подтверждают розыгрыш: /king match point <challenger|king>.";
+            case PING_PONG -> "Пинг-понг: претендент "+ping[0]+" : "+ping[1]+" король. Мяч движется между игроками; когда он подходит к вам, отбейте его: /king match hit.";
             case QUIZ -> "Викторина, раунд "+quizRound+"/10. Счёт: претендент "+quizChallenger+" : "+quizKing+" король. Вопрос: "+(question==null?"—":question.text)+" Варианты: "+(question==null?"":String.join(" / ",question.options));
         };
     }
@@ -105,27 +108,75 @@ final class ChallengeGames {
     }
     private String chessMove(String from,String to) {
         int[] a=square(from), b=square(to); if(a==null||b==null)return "Укажите клетки, например e2 e4.";
-        char p=board[a[1]][a[0]], target=board[b[1]][b[0]];
-        if(p=='.'||Character.isUpperCase(p)!=turn.equals(challenger))return "На исходной клетке нет вашей фигуры.";
-        if(target!='.'&&Character.isUpperCase(target)==Character.isUpperCase(p))return "Нельзя бить свою фигуру.";
-        if(Character.toLowerCase(target)=='k')return "Короля нельзя брать: поставьте мат.";
-        if(!chessShape(p,a[0],a[1],b[0],b[1]))return "Недопустимый ход фигуры или путь перекрыт.";
-        char old=board[b[1]][b[0]]; board[b[1]][b[0]]=p; board[a[1]][a[0]]='.';
-        if(inCheck(Character.isUpperCase(p))) {board[a[1]][a[0]]=p;board[b[1]][b[0]]=old;return "Такой ход оставляет вашего короля под шахом.";}
-        if(Character.toLowerCase(p)=='p'&&(b[1]==7||b[1]==0))board[b[1]][b[0]]=Character.isUpperCase(p)?'Q':'q';
+        int x=a[0],y=a[1],X=b[0],Y=b[1];
+        char p=board[y][x], target=board[Y][X];
         boolean white=Character.isUpperCase(p);
+        if(p=='.'||white!=turn.equals(challenger))return "На исходной клетке нет вашей фигуры.";
+        if(target!='.'&&Character.isUpperCase(target)==white)return "Нельзя бить свою фигуру.";
+        if(Character.toLowerCase(target)=='k')return "Короля нельзя брать: поставьте мат.";
+        if(!chessShape(p,x,y,X,Y))return "Недопустимый ход фигуры или путь перекрыт.";
+        char[][] backup=copyBoard(); int oldRights=chessCastleRights, oldEpX=chessEpX, oldEpY=chessEpY;
+        boolean pawn=Character.toLowerCase(p)=='p', castle=Character.toLowerCase(p)=='k'&&Math.abs(X-x)==2;
+        boolean enPassant=pawn&&x!=X&&target=='.';
+        board[y][x]='.';
+        if(enPassant) board[Y-(white?1:-1)][X]='.';
+        board[Y][X]=p;
+        if(castle) {
+            if(X==6){board[Y][5]=board[Y][7];board[Y][7]='.';}
+            else {board[Y][3]=board[Y][0];board[Y][0]='.';}
+        }
+        updateCastleRights(p,x,y,target,X,Y);
+        chessEpX=-1; chessEpY=-1;
+        if(pawn&&Math.abs(Y-y)==2){chessEpX=x;chessEpY=(y+Y)/2;}
+        if(pawn&&(Y==7||Y==0))board[Y][X]=white?'Q':'q';
+        if(inCheck(white)) {
+            restoreBoard(backup);chessCastleRights=oldRights;chessEpX=oldEpX;chessEpY=oldEpY;
+            return "Такой ход оставляет вашего короля под шахом.";
+        }
         if(!hasLegalChessMove(!white)) {
             if(inCheck(!white)){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Мат! Победил "+name(white?challenger:king)+".";}
             finished=true;result=Result.DRAW;return "Пат! Ничья.";
         }
         turn=turn.equals(challenger)?king:challenger;
-        return "Ход принят. "+(inCheck(!white)?"Шах! ":"")+boardText();
+        return "Ход принят. "+(inCheck(!white)?"Шах! ":"")+(castle?"Рокировка. ":enPassant?"Взятие на проходе. ":"")+boardText();
+    }
+    private char[][] copyBoard(){char[][] b=new char[8][];for(int y=0;y<8;y++)b[y]=board[y].clone();return b;}
+    private void restoreBoard(char[][] b){for(int y=0;y<8;y++)System.arraycopy(b[y],0,board[y],0,8);}
+    private void updateCastleRights(char p,int x,int y,char captured,int X,int Y){
+        if(p=='K')chessCastleRights&=~3;if(p=='k')chessCastleRights&=~12;
+        if(p=='R'&&y==0&&x==7)chessCastleRights&=~1;
+        if(p=='R'&&y==0&&x==0)chessCastleRights&=~2;
+        if(p=='r'&&y==7&&x==7)chessCastleRights&=~4;
+        if(p=='r'&&y==7&&x==0)chessCastleRights&=~8;
+        if(captured=='R'&&Y==0&&X==7)chessCastleRights&=~1;
+        if(captured=='R'&&Y==0&&X==0)chessCastleRights&=~2;
+        if(captured=='r'&&Y==7&&X==7)chessCastleRights&=~4;
+        if(captured=='r'&&Y==7&&X==0)chessCastleRights&=~8;
+    }
+    private boolean canCastle(boolean white,boolean kingSide){
+        int y=white?0:7, bit=white?(kingSide?1:2):(kingSide?4:8);
+        char k=white?'K':'k',r=white?'R':'r';
+        int kx=4,rx=kingSide?7:0;
+        if((chessCastleRights&bit)==0||board[y][kx]!=k||board[y][rx]!=r||inCheck(white))return false;
+        int[] empty=kingSide?new int[]{5,6}:new int[]{1,2,3};
+        for(int x:empty)if(board[y][x]!='.')return false;
+        int transit=kingSide?5:3,dest=kingSide?6:2;
+        return !attackedBy(!white,transit,y)&&!attackedBy(!white,dest,y);
+    }
+    private boolean attackedBy(boolean white,int X,int Y){
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++){char p=board[y][x];if(p!='.'&&Character.isUpperCase(p)!=white&&attacks(p,x,y,X,Y))return true;}
+        return false;
     }
     private boolean chessShape(char p,int x,int y,int X,int Y){
-        int dx=X-x,dy=Y-y,ax=Math.abs(dx),ay=Math.abs(dy); char q=Character.toLowerCase(p);int dir=Character.isUpperCase(p)?1:-1;
-        if(q=='p'){if(dx==0&&board[Y][X]=='.'&&dy==dir)return true;if(dx==0&&board[Y][X]=='.'&&dy==2*dir&&y==(dir==1?1:6)&&board[y+dir][x]=='.')return true;return ax==1&&dy==dir&&board[Y][X]!='.';}
+        int dx=X-x,dy=Y-y,ax=Math.abs(dx),ay=Math.abs(dy); char q=Character.toLowerCase(p);boolean white=Character.isUpperCase(p);int dir=white?1:-1;
+        if(q=='p'){
+            if(dx==0&&board[Y][X]=='.'&&dy==dir)return true;
+            if(dx==0&&board[Y][X]=='.'&&dy==2*dir&&y==(white?1:6)&&board[y+dir][x]=='.')return true;
+            if(ax==1&&dy==dir){if(board[Y][X]!='.'&&Character.isUpperCase(board[Y][X])!=white)return true;return X==chessEpX&&Y==chessEpY&&board[Y-dir][X]==(white?'p':'P');}
+            return false;
+        }
         if(q=='n')return ax*ay==2;
-        if(q=='k')return Math.max(ax,ay)==1;
+        if(q=='k'){if(ay==0&&ax==2)return canCastle(white,dx>0);return Math.max(ax,ay)==1;}
         if(q=='r'&&dx!=0&&dy!=0)return false;if(q=='b'&&ax!=ay)return false;if(q=='q'&&!(dx==0||dy==0||ax==ay))return false;
         if(q=='r'||q=='b'||q=='q'){int sx=Integer.signum(dx),sy=Integer.signum(dy);int cx=x+sx,cy=y+sy;while(cx!=X||cy!=Y){if(board[cy][cx]!='.')return false;cx+=sx;cy+=sy;}return true;}
         return false;
@@ -147,8 +198,14 @@ final class ChallengeGames {
     }
     private boolean hasLegalChessMove(boolean white){
         for(int y=0;y<8;y++)for(int x=0;x<8;x++){char p=board[y][x];if(p=='.'||Character.isUpperCase(p)!=white)continue;
-            for(int Y=0;Y<8;Y++)for(int X=0;X<8;X++){char t=board[Y][X];if(t!='.'&&Character.isUpperCase(t)==white)continue;if(Character.toLowerCase(t)=='k'||!chessShape(p,x,y,X,Y))continue;
-                board[Y][X]=p;board[y][x]='.';boolean safe=!inCheck(white);board[y][x]=p;board[Y][X]=t;if(safe)return true;
+            for(int Y=0;Y<8;Y++)for(int X=0;X<8;X++){
+                char t=board[Y][X];if(t!='.'&&Character.isUpperCase(t)==white)continue;
+                if(Character.toLowerCase(t)=='k'||!chessShape(p,x,y,X,Y))continue;
+                char[][] backup=copyBoard();boolean ep=Character.toLowerCase(p)=='p'&&x!=X&&t=='.'&&X==chessEpX&&Y==chessEpY;
+                board[y][x]='.';if(ep)board[Y-(white?1:-1)][X]='.';
+                board[Y][X]=p;
+                if(Character.toLowerCase(p)=='k'&&Math.abs(X-x)==2){if(X==6){board[Y][5]=board[Y][7];board[Y][7]='.';}else{board[Y][3]=board[Y][0];board[Y][0]='.';}}
+                boolean safe=!inCheck(white);restoreBoard(backup);if(safe)return true;
             }
         }return false;
     }
@@ -269,18 +326,21 @@ final class ChallengeGames {
     }
 
     String point(ServerPlayer player,String side){
-        if(game!=KingChallenges.Game.PING_PONG)return "Подсчёт очков доступен только в пинг-понге.";
+        return "Теперь очки начисляются автоматически: отбивайте движущийся мяч командой /king match hit.";
+    }
+    String hit(ServerPlayer player){
+        if(game!=KingChallenges.Game.PING_PONG)return "Отбивать мяч можно только в пинг-понге.";
         if(!participant(player))return "Вы не участник.";
-        String normalized=side.toLowerCase(Locale.ROOT);
-        if(!normalized.equals("challenger")&&!normalized.equals("king"))return "Укажите challenger или king.";
-        pingVotes.put(player.getUUID(),normalized);
-        if(pingVotes.size()<2)return "Ваш результат записан. Второй участник должен подтвердить: /king match point "+normalized+".";
-        String first=pingVotes.get(challenger),second=pingVotes.get(king);
-        pingVotes.clear();
-        if(first==null||second==null||!first.equals(second))return "Участники указали разные результаты. Голоса сброшены; повторите подтверждение.";
-        int i=normalized.equals("challenger")?0:1; ping[i]++;
-        if(ping[i]>=11&&ping[i]-ping[1-i]>=2){finished=true;result=i==0?Result.CHALLENGER:Result.KING;return "Матч завершён: "+ping[0]+":"+ping[1]+". Победил "+(i==0?"претендент":"король")+".";}
-        return "Очко подтверждено обоими игроками. Счёт пинг-понга: "+ping[0]+":"+ping[1]+".";
+        int side=player.getUUID().equals(challenger)?0:1;
+        if(pingWaitingPlayer!=side)return "Сейчас мяч не у вашей стороны. Следите за снежинкой и отбивайте её, когда она приблизится.";
+        pingWaitingPlayer=-1;pingDirection=side==0?1:-1;pingSpeed=Math.min(0.055,pingSpeed+0.0015);
+        return "Отличный удар! Мяч летит обратно.";
+    }
+    private String awardPingPoint(int scorer){
+        ping[scorer]++;
+        if(ping[scorer]>=11&&ping[scorer]-ping[1-scorer]>=2){finished=true;result=scorer==0?Result.CHALLENGER:Result.KING;return "Матч завершён: "+ping[0]+":"+ping[1]+". Победил "+(scorer==0?"претендент":"король")+".";}
+        pingT=0.5;pingDirection=-1;pingSpeed=0.025;pingWaitingPlayer=-1;pingServeWait=40;
+        return "Очко "+(scorer==0?"претенденту":"королю")+". Счёт: "+ping[0]+":"+ping[1]+". Новая подача через 2 секунды.";
     }
     String answer(ServerPlayer player,String answer,long gameTime){
         if(game!=KingChallenges.Game.QUIZ)return "Ответы доступны только в викторине.";
@@ -299,7 +359,22 @@ final class ChallengeGames {
     private void nextQuestion(long now){
         question=quizDeck.get(questionIndex%quizDeck.size());questionIndex++;questionDeadline=now+20*20;
     }
-    String tick(long now){
+    String tick(long now,ServerPlayer challengerPlayer,ServerPlayer kingPlayer){
+        if(game==KingChallenges.Game.PING_PONG&&!finished&&challengerPlayer!=null&&kingPlayer!=null
+                &&challengerPlayer.level()==kingPlayer.level()){
+            if(pingServeWait>0)pingServeWait--;
+            else if(pingWaitingPlayer>=0){
+                if(now>pingDeadline){String msg=awardPingPoint(1-pingWaitingPlayer);if(finished)return msg;}
+            } else {
+                pingT+=pingDirection*pingSpeed;
+                double x=challengerPlayer.getX()+(kingPlayer.getX()-challengerPlayer.getX())*pingT;
+                double y=Math.max(challengerPlayer.getY(),kingPlayer.getY())+1.25;
+                double z=challengerPlayer.getZ()+(kingPlayer.getZ()-challengerPlayer.getZ())*pingT;
+                challengerPlayer.level().sendParticles(ParticleTypes.SNOWFLAKE,x,y,z,2,0.015,0.015,0.015,0);
+                if(pingT<=0.08){pingT=0.08;pingWaitingPlayer=0;pingDeadline=now+12;}
+                else if(pingT>=0.92){pingT=0.92;pingWaitingPlayer=1;pingDeadline=now+12;}
+            }
+        }
         if(game==KingChallenges.Game.QUIZ&&!finished&&now>questionDeadline){
             quizRound++;if(quizRound>=10){finished=true;result=quizChallenger==quizKing?Result.DRAW:quizChallenger>quizKing?Result.CHALLENGER:Result.KING;return "Время вышло. Викторина завершена: "+quizChallenger+":"+quizKing+". "+resultText();}
             nextQuestion(now);return "Время вышло. Следующий вопрос: "+question.text+" Варианты: "+String.join(" / ",question.options);
