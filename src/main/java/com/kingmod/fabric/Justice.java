@@ -173,7 +173,7 @@ final class Justice {
             var entry = it.next();
             ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
             Disguise disguise = entry.getValue();
-            if (p == null || disguise.until() <= now || !p.isAlive()) {
+            if (p == null || disguise.until() <= now || !p.isAlive() || !disguise.proxy().isAlive()) {
                 disguise.proxy().discard();
                 if (p != null) p.setInvisible(false);
                 it.remove();
@@ -190,6 +190,16 @@ final class Justice {
                 p.teleportTo(c.level(), c.x(), c.y(), c.z(), Set.of(), p.getYRot(), p.getXRot(), false);
             }
         });
+    }
+
+    void forget(ServerPlayer p) {
+        UUID id = p.getUUID();
+        cells.remove(id);
+        sentenced.remove(id);
+        shrunk.remove(id);
+        var attribute = p.getAttribute(Attributes.SCALE);
+        if (attribute != null) attribute.removeModifier(SHRINK_ID);
+        clearDisguise(id, p);
     }
 
     void amnesty() {
