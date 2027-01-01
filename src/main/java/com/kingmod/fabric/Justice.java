@@ -123,7 +123,6 @@ final class Justice {
             return;
         }
         proxy.setNoGravity(true);
-        proxy.setInvulnerable(true);
         proxy.setSilent(true);
         if (proxy instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(true);
         proxy.setPos(p.getX(), p.getY(), p.getZ());
