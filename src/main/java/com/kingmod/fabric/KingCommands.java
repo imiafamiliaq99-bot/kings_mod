@@ -36,15 +36,34 @@ final class KingCommands {
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
                 .then(player("challenge", games, (game, p) -> game.challenges().openGames(p)))
                 .then(Commands.literal("match")
-                        .then(Commands.literal("confirm")
-                                .then(Commands.argument("result", StringArgumentType.word())
-                                        .suggests((c, b) -> {
-                                            b.suggest("king"); b.suggest("challenger"); b.suggest("draw");
-                                            return b.buildFuture();
-                                        })
+                        .then(Commands.literal("status").executes(c -> {
+                            games.get().challenges().status(c.getSource().getPlayerOrException());
+                            return 1;
+                        }))
+                        .then(Commands.literal("move")
+                                .then(Commands.argument("from", StringArgumentType.word())
+                                        .then(Commands.argument("to", StringArgumentType.word()).executes(c -> {
+                                            games.get().challenges().move(c.getSource().getPlayerOrException(),
+                                                    StringArgumentType.getString(c, "from"),
+                                                    StringArgumentType.getString(c, "to"));
+                                            return 1;
+                                        }))))
+                        .then(Commands.literal("roll").executes(c -> {
+                            games.get().challenges().roll(c.getSource().getPlayerOrException());
+                            return 1;
+                        }))
+                        .then(Commands.literal("answer")
+                                .then(Commands.argument("text", StringArgumentType.greedyString()).executes(c -> {
+                                    games.get().challenges().answer(c.getSource().getPlayerOrException(),
+                                            StringArgumentType.getString(c, "text"));
+                                    return 1;
+                                })))
+                        .then(Commands.literal("point")
+                                .then(Commands.argument("side", StringArgumentType.word())
+                                        .suggests((c, b) -> { b.suggest("challenger"); b.suggest("king"); return b.buildFuture(); })
                                         .executes(c -> {
-                                            games.get().challenges().confirm(c.getSource().getPlayerOrException(),
-                                                    StringArgumentType.getString(c, "result"));
+                                            games.get().challenges().point(c.getSource().getPlayerOrException(),
+                                                    StringArgumentType.getString(c, "side"));
                                             return 1;
                                         }))))
                 .then(Commands.literal("world").executes(c -> {
