@@ -5,15 +5,23 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.Iterator;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.item.Items;
 
 /** Наказания. Они коротки, не убивают, не отнимают вещи и снимаются при смене короля. */
 final class Justice {
-    enum Kind { FINE, JAIL, SHAME }
+    enum Kind { FINE, JAIL, SHAME, SHRINK, CHICKEN, COW }
 
     private record Cell(ServerLevel level, double x, double y, double z, int until) {}
 
@@ -21,6 +29,9 @@ final class Justice {
     private final Map<UUID, Cell> cells = new HashMap<>();
     private final Map<UUID, Integer> sentenced = new HashMap<>();
     private final Map<UUID, Integer> assaults = new HashMap<>();
+    private record Disguise(Entity proxy, int until) {}
+    private final Map<UUID, Disguise> disguises = new HashMap<>();
+    private static final Identifier SHRINK_ID = Identifier.fromNamespaceAndPath(KingMod.ID, "punishment_shrink");
     private int now;
 
     Justice(KingGame game) { this.game = game; }
@@ -43,7 +54,10 @@ final class Justice {
         Menus.open(king, "Приговор: " + p.getGameProfile().name(), List.of(
                 verdict(king, p, Kind.FINE, Items.GOLD_NUGGET, "Штраф", "До 20 МВ в казну"),
                 verdict(king, p, Kind.JAIL, Items.IRON_BARS, "Темница", "20 секунд на месте"),
-                verdict(king, p, Kind.SHAME, Items.BUCKET, "Позор", "Ведро и метка «Преступник» на минуту")));
+                verdict(king, p, Kind.SHAME, Items.BUCKET, "Позор", "Ведро и метка «Преступник» на минуту"),
+                verdict(king, p, Kind.SHRINK, Items.SLIME_BALL, "Уменьшить", "Миниатюрный размер на 30 секунд"),
+                verdict(king, p, Kind.CHICKEN, Items.CHICKEN, "Превратить в курицу", "Облик курицы на 30 секунд"),
+                verdict(king, p, Kind.COW, Items.COW_SPAWN_EGG, "Превратить в корову", "Облик коровы на 30 секунд")));
     }
 
     private Menus.Button verdict(ServerPlayer king, ServerPlayer p, Kind kind, net.minecraft.world.item.Item icon,
@@ -78,6 +92,47 @@ final class Justice {
         Abilities.tell(p, "Вы в темнице на " + seconds + " с");
     }
 
+    private void shrink(ServerPlayer p, int seconds) {
+        var attribute = p.getAttribute(Attributes.SCALE);
+        if (attribute == null) {
+            Abilities.tell(p, "Уменьшение недоступно в этой версии игры");
+            return;
+        }
+        attribute.removeModifier(SHRINK_ID);
+        attribute.addTransientModifier(new AttributeModifier(SHRINK_ID, -0.5,
+                AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+        disguises.remove(p.getUUID());
+        shrunk.put(p.getUUID(), now + seconds * 20);
+        Abilities.tell(p, "Король уменьшил вас на " + seconds + " секунд");
+    }
+
+    private final Map<UUID, Integer> shrunk = new HashMap<>();
+
+    private void disguise(ServerPlayer p, EntityType<? extends Entity> type, int seconds) {
+        clearDisguise(p.getUUID(), p);
+        Entity proxy = type.create(p.level(), EntitySpawnReason.MOB_SUMMONED);
+        if (proxy == null) {
+            Abilities.tell(p, "Не удалось применить превращение");
+            return;
+        }
+        proxy.setNoGravity(true);
+        proxy.setInvulnerable(true);
+        proxy.setSilent(true);
+        if (proxy instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(true);
+        proxy.setPos(p.getX(), p.getY(), p.getZ());
+        proxy.setYRot(p.getYRot());
+        p.level().addFreshEntity(proxy);
+        p.setInvisible(true);
+        disguises.put(p.getUUID(), new Disguise(proxy, now + seconds * 20));
+        Abilities.tell(p, "Король превратил вас в моба на " + seconds + " секунд");
+    }
+
+    private void clearDisguise(UUID id, ServerPlayer player) {
+        Disguise old = disguises.remove(id);
+        if (old != null) old.proxy().discard();
+        if (player != null) player.setInvisible(false);
+    }
+
     /** Удар по королю: штраф и позор, не чаще раза в минуту. */
     void assault(ServerPlayer attacker) {
         UUID id = attacker.getUUID();
@@ -97,6 +152,30 @@ final class Justice {
 
     void tick() {
         now++;
+        shrunk.entrySet().removeIf(entry -> {
+            if (entry.getValue() > now) return false;
+            ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
+            if (p != null) {
+                var attribute = p.getAttribute(Attributes.SCALE);
+                if (attribute != null) attribute.removeModifier(SHRINK_ID);
+                Abilities.tell(p, "Ваш обычный размер восстановлен");
+            }
+            return true;
+        });
+        Iterator<Map.Entry<UUID, Disguise>> it = disguises.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
+            Disguise disguise = entry.getValue();
+            if (p == null || disguise.until() <= now || !p.isAlive()) {
+                disguise.proxy().discard();
+                if (p != null) p.setInvisible(false);
+                it.remove();
+            } else {
+                disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
+                disguise.proxy().setYRot(p.getYRot());
+            }
+        }
         cells.values().removeIf(c -> c.until() <= now);
         if (now % 5 != 0) return;
         cells.forEach((id, c) -> {
