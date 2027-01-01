@@ -172,6 +172,36 @@ final class SelfTest {
             }
         }
         if (t == 820) {
+            long now = level.getGameTime();
+            ChallengeGames chess = new ChallengeGames(KingChallenges.Game.CHESS, a.getUUID(), b.getUUID(), now);
+            String[][] chessMoves = {
+                    {"e2","e4"},{"e7","e5"},{"f1","c4"},{"b8","c6"},
+                    {"d1","h5"},{"g8","f6"},{"h5","f7"}
+            };
+            for (int i = 0; i < chessMoves.length; i++) {
+                String message = chess.move(i % 2 == 0 ? a : b, chessMoves[i][0], chessMoves[i][1]);
+                check(!message.startsWith("Недопустимый") && !message.startsWith("На исходной"), "шахматный ход " + chessMoves[i][0] + "-" + chessMoves[i][1]);
+            }
+            check(chess.isFinished() && chess.result() == ChallengeGames.Result.CHALLENGER, "шахматный мат");
+
+            ChallengeGames checkers = new ChallengeGames(KingChallenges.Game.CHECKERS, a.getUUID(), b.getUUID(), now);
+            check(checkers.move(a, "b1", "a2").contains("Шашки"), "первый ход в шашках");
+            check(checkers.move(b, "a6", "b5").contains("Шашки"), "ответный ход в шашках");
+
+            ChallengeGames backgammon = new ChallengeGames(KingChallenges.Game.BACKGAMMON, a.getUUID(), b.getUUID(), now);
+            check(backgammon.roll(a).startsWith("Выпало"), "бросок кубиков в нардах");
+
+            ChallengeGames ping = new ChallengeGames(KingChallenges.Game.PING_PONG, a.getUUID(), b.getUUID(), now);
+            for (int i = 0; i < 11; i++) {
+                ping.point(a, "challenger");
+                ping.point(b, "challenger");
+            }
+            check(ping.isFinished() && ping.result() == ChallengeGames.Result.CHALLENGER, "пинг-понг — подтверждённый счёт");
+
+            ChallengeGames quiz = new ChallengeGames(KingChallenges.Game.QUIZ, a.getUUID(), b.getUUID(), now);
+            check(quiz.status(now).contains("Вопрос:"), "викторина выдаёт вопрос");
+            check(quiz.tick(now + 401).contains("Следующий вопрос"), "викторина обновляет вопрос по таймеру");
+
             game.save();
             t = 900;
         }
