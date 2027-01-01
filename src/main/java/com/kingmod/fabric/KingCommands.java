@@ -52,6 +52,10 @@ final class KingCommands {
                             games.get().challenges().roll(c.getSource().getPlayerOrException());
                             return 1;
                         }))
+                        .then(Commands.literal("pass").executes(c -> {
+                            games.get().challenges().pass(c.getSource().getPlayerOrException());
+                            return 1;
+                        }))
                         .then(Commands.literal("answer")
                                 .then(Commands.argument("text", StringArgumentType.greedyString()).executes(c -> {
                                     games.get().challenges().answer(c.getSource().getPlayerOrException(),
