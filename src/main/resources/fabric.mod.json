@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "kingmod",
+  "version": "${version}",
+  "name": "King Mod",
+  "description": "Каждую минуту на сервере появляется новый король.",
+  "environment": "*",
+  "entrypoints": { "main": ["com.kingmod.fabric.KingMod"] },
+  "depends": { "fabricloader": ">=0.20.1", "minecraft": "~26.3", "java": ">=25", "fabric-api": "*" }
+}
