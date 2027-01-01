@@ -5,7 +5,6 @@ import io.netty.channel.ChannelFutureListener;
 import io.netty.channel.embedded.EmbeddedChannel;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.server.MinecraftServer;
@@ -21,7 +20,7 @@ final class Human extends ServerPlayer {
     static final String NAME = "Chelovek";
 
     /** Соединение, которое никуда ничего не отправляет. */
-    private static final class SilentConnection extends Connection {
+    private static final class SilentConnection extends net.minecraft.network.Connection {
         SilentConnection() {
             super(PacketFlow.SERVERBOUND);
         }
