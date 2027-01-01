@@ -86,6 +86,15 @@ final class Justice {
         Abilities.sound(p, SoundEvents.BELL_BLOCK);
     }
 
+    /** Просроченное поручение: небольшой штраф и временный позор. */
+    void royalOrderFailure(ServerPlayer p) {
+        long taken = game.economy().fine(p.getUUID(), 10);
+        game.abilities().shame(p.getUUID(), 30);
+        Abilities.tell(p, "За провал королевского поручения: штраф " + taken + " МВ и позор на 30 секунд");
+        Abilities.sound(p, SoundEvents.ANVIL_LAND);
+        game.save();
+    }
+
     void automaticBowFailure(ServerPlayer p) {
         long taken = game.economy().fine(p.getUUID(), 5);
         game.abilities().shame(p.getUUID(), 30);

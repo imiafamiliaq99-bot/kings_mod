@@ -109,6 +109,13 @@ final class RoyalItems {
         } else if (hat != null && player.getItemBySlot(EquipmentSlot.HEAD).isEmpty()) {
             player.setItemSlot(EquipmentSlot.HEAD, new ItemStack(hat));
         }
+        // Предмет меню нельзя потерять: выброшенный экземпляр удаляется сервером,
+        // а меню автоматически возвращается в инвентарь владельца.
+        boolean hasMenu = player.containerMenu.getCarried().is(MENU);
+        for (int i = 0; i < inventory.getContainerSize() && !hasMenu; i++) {
+            hasMenu = inventory.getItem(i).is(MENU);
+        }
+        if (!hasMenu) inventory.add(new ItemStack(MENU));
     }
 
     private static void crown(ServerPlayer player) {
