@@ -70,7 +70,8 @@ final class ChallengeGames {
         turn=challenger;
     }
     private void initBackgammon() {
-        backgammon[0]=15; backgammon[23]=-15; turn=challenger;
+        backgammon[0]=2; backgammon[11]=5; backgammon[16]=3; backgammon[18]=5;
+        backgammon[23]=-2; backgammon[12]=-5; backgammon[7]=-3; backgammon[5]=-5; turn=challenger;
     }
     boolean isFinished(){ return finished; }
     Result result(){ return result; }
@@ -194,9 +195,8 @@ final class ChallengeGames {
         int distance;
         if(fromBar){
             if(bar[side]<=0)return "У вас нет шашек на баре.";
-            distance=dice.get(0);
-            int expected=white?distance-1:24-distance;
-            if(b!=expected)return "Шашка с бара входит на пункт "+(expected+1)+" по этому кубику.";
+            distance=white?b+1:24-b;
+            if(!dice.contains(distance))return "Для входа с бара нужен соответствующий кубик. Доступны: "+dice+".";
         } else {
             if(bar[side]>0)return "Сначала верните все шашки с бара.";
             distance=bearingOff?(white?24-a:a+1):Math.abs(b-a);
