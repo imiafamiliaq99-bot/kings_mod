@@ -2,6 +2,8 @@ package com.kingmod.fabric.client;
 
 import com.kingmod.fabric.HudPayload;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import org.lwjgl.glfw.GLFW;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -15,11 +17,22 @@ public final class KingModClient implements ClientModInitializer {
     public static boolean reversed() {
         return state != null && state.reversed();
     }
+    public static boolean mustKneel() { return state != null && state.kneeling(); }
+    private static boolean rWasDown;
 
     @Override
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) -> state = payload);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> state = null);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { state = null; rWasDown = false; });
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            if (client.player == null || client.level == null) { rWasDown = false; return; }
+            boolean down = GLFW.glfwGetKey(client.getWindow().getWindow(), GLFW.GLFW_KEY_R) == GLFW.GLFW_PRESS;
+            if (down && !rWasDown && client.crosshairPickEntity instanceof net.minecraft.world.entity.player.Player target
+                    && state != null && target.getName().getString().equals(state.king())) {
+                client.player.connection.sendCommand("king challenge");
+            }
+            rWasDown = down;
+        });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("kingmod", "panel"),
                 (graphics, delta) -> draw(graphics));
     }
