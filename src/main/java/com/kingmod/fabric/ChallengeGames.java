@@ -89,7 +89,7 @@ final class ChallengeGames {
         s.append("  a b c d e f g h\nХод: ").append(name(turn)).append(". Ход: /king match move <от> <на>.");
         return s.toString();
     }
-    private String pointsText(){StringBuilder s=new StringBuilder();for(int i=23;i>=0;i--)if(backgammon[i]!=0)s.append(i+1).append(':').append(backgammon[i]).append(' ');return s.toString();}
+    private String pointsText(){StringBuilder s=new StringBuilder();for(int i=23;i>=0;i--)if(backgammon[i]!=0)s.append(i+1).append(':').append(backgammon[i]).append(' ');return s.append("| bar ").append(bar[0]).append(':').append(bar[1]).toString();}
     private String name(UUID id){return id.equals(challenger)?"претендент":"король";}
 
     String move(ServerPlayer player, String from, String to) {
@@ -185,23 +185,35 @@ final class ChallengeGames {
         return "Выпало "+a+" и "+b+". Ваши ходы: /king match move <от 1-24> <на 1-24>. "+pointsText();
     }
     private String backgammonMove(ServerPlayer p,String from,String to){
-        int a,b;
-        try { a=Integer.parseInt(from)-1; b=to.equalsIgnoreCase("off")?(p.getUUID().equals(challenger)?24:-1):Integer.parseInt(to)-1; }
-        catch(Exception e) { return "Используйте пункты 1-24 и off для снятия шашки."; }
-        if(a<0||a>23||b< -1||b>24||dice.isEmpty())return "Сначала бросьте кубики и укажите пункты 1-24.";
-        boolean white=p.getUUID().equals(challenger);
-        int sign=white?1:-1;
+        boolean white=p.getUUID().equals(challenger); int sign=white?1:-1; int side=white?0:1;
+        int a,b; boolean fromBar=from.equalsIgnoreCase("bar");
+        try { a=fromBar?-1:Integer.parseInt(from)-1; b=to.equalsIgnoreCase("off")?(white?24:-1):Integer.parseInt(to)-1; }
+        catch(Exception e) { return "Используйте пункты 1-24, bar или off."; }
+        if((!fromBar&&(a<0||a>23))||b< -1||b>24||dice.isEmpty())return "Сначала бросьте кубики и укажите корректные пункты.";
         boolean bearingOff=white?b==24:b==-1;
-        int distance=bearingOff?(white?24-a:a+1):Math.abs(b-a);
-        if(bearingOff && (white?a!=23:a!=0))return "В этой версии снимайте шашки только с последнего пункта (24 или 1).";
-        if(!bearingOff && ((white&&b<=a)||(!white&&b>=a)))return "Шашки движутся только в сторону своего дома.";
+        int distance;
+        if(fromBar){
+            if(bar[side]<=0)return "У вас нет шашек на баре.";
+            distance=dice.get(0);
+            int expected=white?distance-1:24-distance;
+            if(b!=expected)return "Шашка с бара входит на пункт "+(expected+1)+" по этому кубику.";
+        } else {
+            if(bar[side]>0)return "Сначала верните все шашки с бара.";
+            distance=bearingOff?(white?24-a:a+1):Math.abs(b-a);
+            if(bearingOff){
+                boolean allHome=true;
+                for(int i=0;i<24;i++)if(backgammon[i]*sign>0&&(white?i<18:i>5))allHome=false;
+                if(!allHome)return "Сначала соберите все шашки в своём доме.";
+                if(white?a<18:a>5)return "Снимать можно только шашки из своего дома.";
+            } else if((white&&b<=a)||(!white&&b>=a))return "Шашки движутся только в сторону своего дома.";
+        }
         if(!dice.remove(Integer.valueOf(distance)))return "Такого значения нет среди оставшихся кубиков: "+dice+".";
-        if(backgammon[a]*sign<=0)return "На исходном пункте нет вашей шашки.";
-        if(!bearingOff && backgammon[b]*sign< -1)return "Нельзя встать на пункт, занятый двумя или более шашками соперника.";
-        backgammon[a]-=sign;
-        if(bearingOff) borneOff[white?0:1]++;
-        else { if(backgammon[b]==-sign)backgammon[b]=0; backgammon[b]+=sign; }
-        if(borneOff[white?0:1]>=15){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Все 15 шашек сняты. Победа "+name(p.getUUID())+"!";}
+        if(!fromBar&&backgammon[a]*sign<=0)return "На исходном пункте нет вашей шашки.";
+        if(!bearingOff&&backgammon[b]*sign< -1)return "Нельзя встать на пункт, занятый двумя или более шашками соперника.";
+        if(fromBar)bar[side]--;else backgammon[a]-=sign;
+        if(bearingOff)borneOff[side]++;
+        else { if(backgammon[b]==-sign){bar[1-side]++;backgammon[b]=0;} backgammon[b]+=sign; }
+        if(borneOff[side]>=15){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Все 15 шашек сняты. Победа "+name(p.getUUID())+"!";}
         if(dice.isEmpty()){turn=white?king:challenger;return "Ход завершён. "+status(0);}
         return "Ход принят. Остались значения кубиков "+dice+". "+pointsText();
     }
