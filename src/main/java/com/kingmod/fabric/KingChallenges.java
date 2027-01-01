@@ -92,6 +92,7 @@ final class KingChallenges {
     }
     void move(ServerPlayer player,String from,String to) { act(player,active==null?"Состязание не начато.":active.session.move(player,from,to)); }
     void roll(ServerPlayer player) { act(player,active==null?"Состязание не начато.":active.session.roll(player)); }
+    void pass(ServerPlayer player) { act(player,active==null?"Состязание не начато.":active.session.pass(player)); }
     void answer(ServerPlayer player,String answer) { act(player,active==null?"Состязание не начато.":active.session.answer(player,answer,game.server().overworld().getGameTime())); }
     void point(ServerPlayer player,String side) { act(player,active==null?"Состязание не начато.":active.session.point(player,side)); }
 
