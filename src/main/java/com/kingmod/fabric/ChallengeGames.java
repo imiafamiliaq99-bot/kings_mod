@@ -148,7 +148,6 @@ final class ChallengeGames {
     private boolean hasLegalChessMove(boolean white){
         for(int y=0;y<8;y++)for(int x=0;x<8;x++){char p=board[y][x];if(p=='.'||Character.isUpperCase(p)!=white)continue;
             for(int Y=0;Y<8;Y++)for(int X=0;X<8;X++){char t=board[Y][X];if(t!='.'&&Character.isUpperCase(t)==white)continue;if(Character.toLowerCase(t)=='k'||!chessShape(p,x,y,X,Y))continue;
-                board[Y][Y]=board[Y][Y]; // no-op to keep simulation local
                 board[Y][X]=p;board[y][x]='.';boolean safe=!inCheck(white);board[y][x]=p;board[Y][X]=t;if(safe)return true;
             }
         }return false;
