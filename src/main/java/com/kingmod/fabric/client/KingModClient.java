@@ -12,7 +12,6 @@ import net.minecraft.resources.Identifier;
 public final class KingModClient implements ClientModInitializer {
     private static HudPayload state;
 
-    /** «День наоборот». */
     public static boolean reversed() {
         return state != null && state.reversed();
     }
@@ -31,7 +30,7 @@ public final class KingModClient implements ClientModInitializer {
         var font = Minecraft.getInstance().font;
         String[] lines = {
                 "Король: " + s.king(),
-                String.format("Смена через %d:%02d", s.secondsLeft() / 60, s.secondsLeft() % 60),
+                "Правление: бессрочно",
                 "Монеты: " + s.balance() + " МВ",
                 "Статус: " + s.role(),
                 s.quest(),
@@ -52,8 +51,5 @@ public final class KingModClient implements ClientModInitializer {
             g.text(font, lines[i], 11, y, colors[i]);
             y += 11;
         }
-        // Полоса оставшегося времени правления.
-        int bar = s.reignSeconds() <= 0 ? 0 : (width - 2) * Math.min(s.secondsLeft(), s.reignSeconds()) / s.reignSeconds();
-        g.fill(6, 4 + height, 6 + bar, 6 + height, 0xFFFFC21A);
     }
 }
