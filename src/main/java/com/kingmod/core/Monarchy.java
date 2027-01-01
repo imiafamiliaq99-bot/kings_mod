@@ -2,23 +2,19 @@ package com.kingmod.core;
 
 import java.util.*;
 
-/** Кто король и сколько осталось до смены. Вызывается только из серверного потока. */
+/** Король сохраняет титул до поражения в испытании или выхода с сервера. */
 public final class Monarchy {
-    /** Смена монарха. previous или current могут быть null. */
     public interface Listener {
         void onKingChanged(UUID previous, UUID current);
     }
 
     private final Set<UUID> online = new LinkedHashSet<>();
     private final Random random;
-    private final int reignTicks;
     private final Listener listener;
     private UUID king;
-    private int ticksLeft;
     private long reignId;
 
     public Monarchy(KingConfig config, Random random, long lastReignId, Listener listener) {
-        this.reignTicks = config.reignSeconds() * 20;
         this.random = random;
         this.reignId = lastReignId;
         this.listener = listener;
@@ -34,12 +30,11 @@ public final class Monarchy {
         if (player.equals(king)) elect();
     }
 
-    /** Принудительное назначение (команда администратора). */
+    /** Назначение нового короля после испытания или административной команды. */
     public boolean crown(UUID player) {
         if (!online.contains(player)) return false;
         UUID previous = king;
         king = player;
-        ticksLeft = reignTicks;
         if (!player.equals(previous)) {
             reignId++;
             listener.onKingChanged(previous, king);
@@ -47,15 +42,13 @@ public final class Monarchy {
         return true;
     }
 
-    public void tick() {
-        if (king != null && --ticksLeft <= 0) elect();
-    }
+    /** Правление больше не ограничено временем. */
+    public void tick() { }
 
     private void elect() {
         UUID previous = king;
         List<UUID> candidates = new ArrayList<>(online);
         king = candidates.isEmpty() ? null : candidates.get(random.nextInt(candidates.size()));
-        ticksLeft = king == null ? 0 : reignTicks;
         if (!Objects.equals(previous, king)) {
             if (king != null) reignId++;
             listener.onKingChanged(previous, king);
@@ -64,6 +57,6 @@ public final class Monarchy {
 
     public Optional<UUID> king() { return Optional.ofNullable(king); }
     public boolean isKing(UUID player) { return player != null && player.equals(king); }
-    public int secondsLeft() { return (ticksLeft + 19) / 20; }
+    public int secondsLeft() { return 0; }
     public long reignId() { return reignId; }
 }
