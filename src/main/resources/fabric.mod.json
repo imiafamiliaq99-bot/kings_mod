@@ -3,7 +3,7 @@
   "id": "kingmod",
   "version": "${version}",
   "name": "King Mod",
-  "description": "Каждую минуту на сервере появляется новый король.",
+  "description": "Королевский мод с испытаниями за трон и управлением миром.",
   "environment": "*",
   "entrypoints": { "main": ["com.kingmod.fabric.KingMod"], "client": ["com.kingmod.fabric.client.KingModClient"] },
   "mixins": ["kingmod.mixins.json"],
