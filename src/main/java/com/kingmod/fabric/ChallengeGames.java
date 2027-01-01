@@ -153,7 +153,8 @@ final class ChallengeGames {
     private String checkersMove(String from,String to){
         int[] a=square(from),b=square(to);if(a==null||b==null)return "Укажите клетки, например b6 c5.";
         char p=board[a[1]][a[0]],t=board[b[1]][b[0]];boolean white=turn.equals(challenger);
-        if(forcedX>=0&&(a[0]!=forcedX||a[1]!=forcedY))return "Продолжите серию взятий той же шашкой с "+(char)('a'+forcedX)+(forcedY+1)+".";\n        if(p=='.'||(white?p!='w'&&p!='W':p!='b'&&p!='B'))return "На исходной клетке нет вашей шашки.";
+        if(forcedX>=0&&(a[0]!=forcedX||a[1]!=forcedY))return "Продолжите серию взятий той же шашкой с "+(char)('a'+forcedX)+(forcedY+1)+".";
+        if(p=='.'||(white?p!='w'&&p!='W':p!='b'&&p!='B'))return "На исходной клетке нет вашей шашки.";
         if(t!='.'||((b[0]+b[1])%2==0))return "Клетка назначения занята или светлая.";
         int dx=b[0]-a[0],dy=b[1]-a[1],dir=white?1:-1;boolean crowned=Character.isUpperCase(p);
         boolean capture=Math.abs(dx)==2&&Math.abs(dy)==2;
@@ -162,7 +163,8 @@ final class ChallengeGames {
         if(hasCapture(white)&&!capture)return "Взятие обязательно.";
         board[b[1]][b[0]]=p;board[a[1]][a[0]]='.';if(capture)board[a[1]+dy/2][a[0]+dx/2]='.';
         if((white&&b[1]==7)||(!white&&b[1]==0))board[b[1]][b[0]]=white?'W':'B';
-        if(capture&&hasCaptureFrom(b[0],b[1],white)){forcedX=b[0];forcedY=b[1];return "Продолжите серию взятий с "+to+".";}\n        forcedX=-1;forcedY=-1;
+        if(capture&&hasCaptureFrom(b[0],b[1],white)){forcedX=b[0];forcedY=b[1];return "Продолжите серию взятий с "+to+".";}
+        forcedX=-1;forcedY=-1;
         boolean opponent=hasAnyCheckers(!white)&&hasAnyMove(!white);
         if(!opponent){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Победа: соперник не может продолжить игру.";}
         turn=white?this.king:challenger;return boardText();
