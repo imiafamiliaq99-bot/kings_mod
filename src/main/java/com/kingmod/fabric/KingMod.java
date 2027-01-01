@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
+import net.minecraft.world.item.BlockItem;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
@@ -16,8 +18,6 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.commands.Commands;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -36,8 +36,14 @@ public final class KingMod implements ModInitializer {
 
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide() || hand != InteractionHand.MAIN_HAND || game == null
-                    || !(player instanceof ServerPlayer king) || !(entity instanceof ServerPlayer target)
-                    || !game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
+                    || !(player instanceof ServerPlayer king) || !(entity instanceof ServerPlayer target)) {
+                return InteractionResult.PASS;
+            }
+            if (!game.monarchy().isKing(king.getUUID())) {
+                // Подданный отдаёт королю предмет по поручению.
+                return game.monarchy().isKing(target.getUUID()) && game.quests().deliver(king, target)
+                        ? InteractionResult.SUCCESS : InteractionResult.PASS;
+            }
             Item item = king.getMainHandItem().getItem();
             if (!RoyalItems.REGALIA.contains(item)) return InteractionResult.PASS;
             game.abilities().use(king, target, item);
@@ -47,6 +53,10 @@ public final class KingMod implements ModInitializer {
             if (level.isClientSide() || game == null || !(player instanceof ServerPlayer king)
                     || !game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
             Item item = king.getItemInHand(hand).getItem();
+            if (item == RoyalItems.DECREE) {
+                game.quests().openFromDecree(king);
+                return InteractionResult.SUCCESS;
+            }
             if (item != RoyalItems.BELL && item != RoyalItems.HORN) return InteractionResult.PASS;
             game.abilities().useInAir(king, item);
             return InteractionResult.SUCCESS;
@@ -56,6 +66,8 @@ public final class KingMod implements ModInitializer {
         List<Entity> discard = new ArrayList<>();
         ServerEntityEvents.ENTITY_LOAD.register((entity, level) -> {
             if (entity instanceof ItemEntity item && RoyalItems.isModItem(item.getItem())) discard.add(entity);
+            if (entity.entityTags().contains(Shop.CHICKEN_TAG)
+                    && (game == null || !game.shop().ownsChicken(entity))) discard.add(entity);
         });
         ServerTickEvents.START_SERVER_TICK.register(server -> {
             discard.forEach(Entity::discard);
@@ -64,7 +76,10 @@ public final class KingMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STARTED.register(server -> game = new KingGame(server));
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            if (game != null) game.save();
+            if (game != null) {
+                game.removeHuman();
+                game.save();
+            }
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> game = null);
         ServerTickEvents.END_SERVER_TICK.register(server -> {
@@ -80,14 +95,18 @@ public final class KingMod implements ModInitializer {
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> !isProtected(entity, source));
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) -> !isProtected(entity, source));
 
-        CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) -> dispatcher.register(
-                Commands.literal("king").executes(c -> {
-                    if (game == null) return 0;
-                    String king = game.monarchy().king().map(game::name).orElse("—");
-                    c.getSource().sendSystemMessage(Component.literal("Король: " + king + ", до смены "
-                            + game.monarchy().secondsLeft() + " с. Казна: " + game.economy().treasury() + " МВ"));
-                    return 1;
-                })));
+        UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
+            if (!level.isClientSide() && game != null && player instanceof ServerPlayer p
+                    && p.getItemInHand(hand).getItem() instanceof BlockItem) {
+                game.quests().blockPlaced(p, hit.getBlockPos().relative(hit.getDirection()));
+            }
+            return InteractionResult.PASS;
+        });
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, context, selection) ->
+                KingCommands.register(dispatcher, () -> game));
+
+        if (System.getenv("KINGMOD_SELFTEST") != null) SelfTest.register(() -> game);
     }
 
     /** Бездна и /kill пробивают защиту, иначе король падал бы бесконечно. */

@@ -46,6 +46,10 @@ final class Abilities {
     private final Map<UUID, Integer> greeted = new HashMap<>();
     private final Map<UUID, Boolean> sneaking = new HashMap<>();
     private final Map<UUID, Hat> hats = new HashMap<>();
+    private record Title(String text, int until) {}
+    private final Map<UUID, Title> titles = new HashMap<>();
+    private final java.util.Set<UUID> confirmedOrders = new java.util.HashSet<>();
+    private final Economy economy;
     private Ride ride;
     private UUID pendingMount;
     private int pendingUntil;
@@ -54,6 +58,7 @@ final class Abilities {
     Abilities(MinecraftServer server, KingConfig config, Economy economy) {
         this.server = server;
         this.config = config;
+        this.economy = economy;
         this.wages = new Wages(economy);
     }
 
@@ -78,7 +83,12 @@ final class Abilities {
             if (shift) toggle(target, Role.JUMPER, "вы прыгающий подданный", "можно больше не прыгать");
             else fashion(king, target);
         } else if (item == RoyalItems.DECREE) {
-            if (shift) {
+            if (shift && orders.remove(id) != null) {
+                if (confirmedOrders.add(id)) {
+                    economy.rewardOnce("order-" + System.currentTimeMillis() + "-" + id, id, 25);
+                    tell(target, "Приказ выполнен: +25 МВ");
+                }
+            } else if (shift) {
                 orders.put(id, now + ORDER_TICKS);
                 tell(target, "Королевский приказ: " + ORDERS.get(random.nextInt(ORDERS.size())) + "!");
             } else {
@@ -238,11 +248,17 @@ final class Abilities {
             UUID id = p.getUUID();
             String name = p.getGameProfile().name();
             String team = null, prefix = null;
-            if (orders.containsKey(id)) { team = "km_order"; prefix = "[Приказ] "; }
+            Title title = titles.get(id);
+            if (title != null && title.until() <= now) titles.remove(id);
+            if (titles.containsKey(id)) {
+                team = "km_t" + Math.abs(title.text().hashCode() % 1000000);
+                prefix = "[" + title.text() + "] ";
+            } else if (orders.containsKey(id)) { team = "km_order"; prefix = "[Приказ] "; }
             else if (court.has(id, Role.BODYGUARD)) { team = "km_guard"; prefix = "[Телохранитель] "; }
             else if (court.has(id, Role.JESTER)) { team = "km_jester"; prefix = "[Шут] "; }
             else if (court.has(id, Role.BELL_RINGER)) { team = "km_bell"; prefix = "[Звонарь] "; }
             else if (court.has(id, Role.SERVANT)) { team = "km_servant"; prefix = "[Слуга] "; }
+            if (team == null && p instanceof Human) { team = "km_human"; prefix = "[Человек] "; }
             PlayerTeam current = board.getPlayersTeam(name);
             if (current != null && !current.getName().startsWith("km_")) continue;
             if (team == null) {
@@ -258,7 +274,15 @@ final class Abilities {
         }
     }
 
+    Court court() { return court; }
+
+    boolean recentlyUsed() { return now < nextUse; }
+
+    void title(UUID id, String text, int seconds) { titles.put(id, new Title(text, now + seconds * 20)); }
+
     String role(UUID id) {
+        if (court.has(id, Role.COOK)) return "Повар";
+        if (court.has(id, Role.PORTER)) return "Носильщик";
         if (court.has(id, Role.BODYGUARD)) return "Телохранитель";
         if (court.has(id, Role.JESTER)) return "Шут";
         if (court.has(id, Role.SERVANT)) return "Слуга";
@@ -274,6 +298,7 @@ final class Abilities {
         following.clear();
         orders.clear();
         hats.clear();
+        confirmedOrders.clear();
         greeted.clear();
         labels();
     }
@@ -292,11 +317,11 @@ final class Abilities {
         if (team != null && team.getName().startsWith("km_")) server.getScoreboard().removePlayerFromTeam(name);
     }
 
-    private static void tell(ServerPlayer p, String text) {
+    static void tell(ServerPlayer p, String text) {
         p.sendSystemMessage(Component.literal("[King Mod] " + text));
     }
 
-    private static void sound(ServerPlayer at, SoundEvent sound) {
+    static void sound(ServerPlayer at, SoundEvent sound) {
         at.level().playSound(null, at.getX(), at.getY(), at.getZ(), sound, SoundSource.PLAYERS, 1f, 1f);
     }
 }

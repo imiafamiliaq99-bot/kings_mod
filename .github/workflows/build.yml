@@ -26,3 +26,11 @@ jobs:
           done
           cat server.log
           grep -q 'Done (' server.log && grep -q kingmod server.log && ! grep -qE 'ERROR.*kingmod|Mixin apply failed|Failed to load datapacks|Parsing error loading|Missing .*kingmod' server.log
+      - name: game mechanics self-test on a real server
+        env:
+          KINGMOD_SELFTEST: '1'
+        run: |
+          echo online-mode=false > run/server.properties
+          timeout 400 ./gradlew runServer > selftest.log 2>&1 || true
+          grep -E 'SELFTEST|Exception|ERROR|^\s+at com\.kingmod' selftest.log || true
+          grep -q 'SELFTEST DONE failures=0' selftest.log

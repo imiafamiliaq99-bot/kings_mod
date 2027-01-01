@@ -34,6 +34,19 @@ public final class Monarchy {
         if (player.equals(king)) elect();
     }
 
+    /** Принудительное назначение (команда администратора). */
+    public boolean crown(UUID player) {
+        if (!online.contains(player)) return false;
+        UUID previous = king;
+        king = player;
+        ticksLeft = reignTicks;
+        if (!player.equals(previous)) {
+            reignId++;
+            listener.onKingChanged(previous, king);
+        }
+        return true;
+    }
+
     public void tick() {
         if (king != null && --ticksLeft <= 0) elect();
     }

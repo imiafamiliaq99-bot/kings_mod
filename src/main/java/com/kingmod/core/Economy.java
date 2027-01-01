@@ -38,6 +38,12 @@ public final class Economy {
         return true;
     }
 
+    public boolean spendTreasury(long amount) {
+        if (amount <= 0 || treasury < amount) return false;
+        treasury -= amount;
+        return true;
+    }
+
     public Properties save() {
         Properties p = new Properties();
         p.setProperty("treasury", Long.toString(treasury));

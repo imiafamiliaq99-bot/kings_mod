@@ -27,6 +27,9 @@ final class KingGame {
     private final Monarchy monarchy;
     private final Path dataFile;
     private final Abilities abilities;
+    private final Quests quests;
+    private final Shop shop;
+    private Human human;
     private int ticks;
 
     KingGame(MinecraftServer server) {
@@ -44,9 +47,32 @@ final class KingGame {
         long lastReign = Long.parseLong(data.getProperty("reignId", "0"));
         this.monarchy = new Monarchy(config, new Random(), lastReign, this::onKingChanged);
         this.abilities = new Abilities(server, config, economy);
+        this.quests = new Quests(this);
+        this.shop = new Shop(this);
     }
 
     Abilities abilities() { return abilities; }
+    Quests quests() { return quests; }
+    Shop shop() { return shop; }
+    MinecraftServer server() { return server; }
+    Human human() { return human; }
+
+    ServerPlayer king() {
+        return monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
+    }
+
+    void spawnHuman(net.minecraft.server.level.ServerLevel level, double x, double y, double z) {
+        if (human == null) human = Human.spawn(server, level, Human.NAME, x, y, z);
+        else human.teleportTo(level, x, y, z, java.util.Set.of(), 0, 0, false);
+    }
+
+    void removeHuman() {
+        if (human == null) return;
+        Human gone = human;
+        human = null;
+        leave(gone);
+        server.getPlayerList().remove(gone);
+    }
 
     private static KingConfig loadConfig() {
         Path file = FabricLoader.getInstance().getConfigDir().resolve("kingmod.properties");
@@ -89,6 +115,9 @@ final class KingGame {
         }
         ServerPlayer king = monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
         abilities.tick(king, monarchy.reignId());
+        quests.tick(king);
+        shop.tick();
+        if (human != null && !human.isAlive()) removeHuman();
         ticks++;
         if (ticks % 20 == 0) showStatus();
         if (ticks % 1200 == 0) save();
@@ -99,7 +128,7 @@ final class KingGame {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             String role = monarchy.isKing(p.getUUID()) ? "Король" : abilities.role(p.getUUID());
             p.sendOverlayMessage(Component.literal("Король: " + king + " | " + monarchy.secondsLeft() + " с | "
-                    + economy.balance(p.getUUID()) + " МВ | " + role));
+                    + economy.balance(p.getUUID()) + " МВ | " + role + quests.status(p.getUUID())));
         }
     }
 
@@ -110,6 +139,7 @@ final class KingGame {
 
     private void onKingChanged(UUID previous, UUID current) {
         if (abilities != null) abilities.reset();
+        if (quests != null) quests.newReign();
         if (previous != null) {
             ServerPlayer old = server.getPlayerList().getPlayer(previous);
             if (old != null) RoyalItems.enforce(old, false, null);

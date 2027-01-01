@@ -35,6 +35,11 @@ final class RoyalItems {
     static final Item JOKE_POT = register("joke_pot", "Модный приговор", true);
     static final List<Item> HATS = List.of(JESTER_CAP, JOKE_BUCKET, JOKE_PUMPKIN, JOKE_POT);
 
+    // Косметика из магазина: обычные вещи, их никто не отбирает.
+    static final Item PEASANT_HAT = register("peasant_hat", "Скромно, но со вкусом", true);
+    static final Item DIADEM = register("gold_diadem", "Почти корона", true);
+    static final Item FOOL_CAP = register("fool_cap", "Шутите на свои деньги", true);
+
     private RoyalItems() {}
 
     private static Item register(String name, String hint, boolean wearable) {

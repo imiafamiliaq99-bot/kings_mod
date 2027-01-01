@@ -76,6 +76,11 @@ public final class CoreTest {
         for (int i = 0; i < 30; i++) w.second(Wages.Job.SERVANT, a, 2, 30, 5, 2);
         check(we.balance(a) == 15, "новое правление — новые выплаты");
 
+        Monarchy forced = new Monarchy(cfg, new Random(2), 0, (old, now) -> {});
+        forced.join(a);
+        forced.join(b);
+        check(forced.crown(b) && forced.isKing(b) && !forced.crown(UUID.randomUUID()), "назначение короля");
+
         System.out.println("OK: " + checks + " проверок пройдено");
     }
 }

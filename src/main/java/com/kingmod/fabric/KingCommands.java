@@ -1,0 +1,78 @@
+package com.kingmod.fabric;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.arguments.StringArgumentType;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+
+final class KingCommands {
+    private KingCommands() {}
+
+    static void register(CommandDispatcher<CommandSourceStack> dispatcher, Supplier<KingGame> games) {
+        dispatcher.register(Commands.literal("king")
+                .executes(c -> {
+                    KingGame game = games.get();
+                    ServerPlayer king = game.king();
+                    c.getSource().sendSystemMessage(Component.literal("Король: "
+                            + (king == null ? "—" : king.getGameProfile().name()) + ", до смены "
+                            + game.monarchy().secondsLeft() + " с. Казна: " + game.economy().treasury() + " МВ"));
+                    return 1;
+                })
+                .then(player("shop", games, (game, p) -> game.shop().open(p)))
+                .then(player("jobs", games, (game, p) -> game.quests().openJobs(p)))
+                .then(player("quests", games, (game, p) -> game.quests().describe(p)))
+                .then(player("treasury", games, (game, p) -> game.shop().openTreasury(p)))
+                .then(player("quest", games, (game, p) -> {
+                    if (game.monarchy().isKing(p.getUUID())) game.quests().openKingMenu(p);
+                    else Abilities.tell(p, "Поручения назначает только король");
+                }))
+                .then(Commands.literal("announce").then(Commands.argument("text", StringArgumentType.greedyString())
+                        .executes(c -> {
+                            games.get().shop().announce(c.getSource().getPlayerOrException(),
+                                    StringArgumentType.getString(c, "text"));
+                            return 1;
+                        })))
+                .then(Commands.literal("set").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                            games.get().monarchy().crown(EntityArgument.getPlayer(c, "player").getUUID());
+                            return 1;
+                        })))
+                .then(Commands.literal("human").requires(Commands.hasPermission(Commands.LEVEL_GAMEMASTERS))
+                        .executes(c -> {
+                            ServerPlayer p = c.getSource().getPlayerOrException();
+                            games.get().spawnHuman(p.level(), p.getX() + 2, p.getY(), p.getZ());
+                            return 1;
+                        })
+                        .then(human("remove", games, (game, h) -> game.removeHuman()))
+                        .then(human("bow", games, (game, h) -> h.bow()))
+                        .then(human("king", games, (game, h) -> game.monarchy().crown(h.getUUID())))
+                        .then(human("cook", games, (game, h) ->
+                                game.quests().takeJob(h, com.kingmod.core.Court.Role.COOK, "Личный повар")))));
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> player(
+            String name, Supplier<KingGame> games, BiConsumer<KingGame, ServerPlayer> action) {
+        return Commands.literal(name).executes(c -> {
+            action.accept(games.get(), c.getSource().getPlayerOrException());
+            return 1;
+        });
+    }
+
+    private static com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> human(
+            String name, Supplier<KingGame> games, BiConsumer<KingGame, Human> action) {
+        return Commands.literal(name).executes(c -> {
+            Human h = games.get().human();
+            if (h == null) {
+                c.getSource().sendSystemMessage(Component.literal("Сначала создайте Человека: /king human"));
+                return 0;
+            }
+            action.accept(games.get(), h);
+            return 1;
+        });
+    }
+}
