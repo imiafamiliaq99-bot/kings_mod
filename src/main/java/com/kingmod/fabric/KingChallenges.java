@@ -113,6 +113,11 @@ final class KingChallenges {
         if (challenger != null) Abilities.tell(challenger, "Король отказался от вызова. Титул остаётся у него.");
     }
 
+    boolean isDueling(UUID player) {
+        return active != null && active.game == Game.SWORD
+                && (active.king.equals(player) || active.challenger.equals(player));
+    }
+
     void confirm(ServerPlayer player, String result) {
         if (active == null) { Abilities.tell(player, "Сейчас нет активного испытания."); return; }
         UUID id = player.getUUID();
