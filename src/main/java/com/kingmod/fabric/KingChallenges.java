@@ -12,7 +12,7 @@ final class KingChallenges {
         CHESS("Шахматы", Items.BOOK, "Партия на доске 8×8. Ходы: /king match move e2 e4."),
         CHECKERS("Шашки", Items.REDSTONE, "Партия на доске 8×8. Ходы: /king match move b6 c5."),
         BACKGAMMON("Нарды", Items.BARREL, "Бросьте кубики: /king match roll. Затем /king match move 1 4."),
-        PING_PONG("Пинг-понг", Items.SLIME_BALL, "Счёт до 11 очков с преимуществом в 2. Засчитывайте розыгрыш: /king match point challenger или king."),
+        PING_PONG("Пинг-понг", Items.SLIME_BALL, "Встаньте друг напротив друга. Следите за снежинкой и отбивайте её командой /king match hit. Игра до 11 очков с разницей 2."),
         QUIZ("Королевская викторина", Items.WRITABLE_BOOK, "10 вопросов на эрудицию. Ответ: /king match answer <ответ>.");
 
         final String title;
