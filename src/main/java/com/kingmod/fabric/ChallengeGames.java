@@ -43,16 +43,17 @@ final class ChallengeGames {
     private Question question;
     private final int[] backgammon = new int[24];
     private final List<Integer> dice = new ArrayList<>();
+    private final int[] borneOff = new int[2];
     private boolean finished;
     private Result result = Result.NONE;
     private String lastMessage = "";
 
-    ChallengeGames(KingChallenges.Game game, UUID challenger, UUID king) {
+    ChallengeGames(KingChallenges.Game game, UUID challenger, UUID king, long now) {
         this.game=game; this.challenger=challenger; this.king=king; this.turn=challenger;
         if (game == KingChallenges.Game.CHESS) initChess();
         if (game == KingChallenges.Game.CHECKERS) initCheckers();
         if (game == KingChallenges.Game.BACKGAMMON) initBackgammon();
-        if (game == KingChallenges.Game.QUIZ) nextQuestion(0);
+        if (game == KingChallenges.Game.QUIZ) nextQuestion(now);
     }
 
     private void initChess() {
@@ -152,7 +153,7 @@ final class ChallengeGames {
         char p=board[a[1]][a[0]],t=board[b[1]][b[0]];boolean white=turn.equals(challenger);
         if(p=='.'||(white?p!='w'&&p!='W':p!='b'&&p!='B'))return "На исходной клетке нет вашей шашки.";
         if(t!='.'||((b[0]+b[1])%2==0))return "Клетка назначения занята или светлая.";
-        int dx=b[0]-a[0],dy=b[1]-a[1],dir=white?1:-1;boolean king=Character.isUpperCase(p);
+        int dx=b[0]-a[0],dy=b[1]-a[1],dir=white?1:-1;boolean crowned=Character.isUpperCase(p);
         boolean capture=Math.abs(dx)==2&&Math.abs(dy)==2;
         if(capture){char mid=board[a[1]+dy/2][a[0]+dx/2];if(mid=='.'||(white?Character.isLowerCase(mid):Character.isUpperCase(mid)))return "На пути нет шашки соперника.";}
         else if(Math.abs(dx)!=1||Math.abs(dy)!=1||(!king&&Integer.signum(dy)!=dir))return "Недопустимый ход.";
@@ -162,7 +163,7 @@ final class ChallengeGames {
         if(capture&&hasCaptureFrom(b[0],b[1],white)){return "Продолжите серию взятий с "+to+".";}
         boolean opponent=hasAnyCheckers(!white)&&hasAnyMove(!white);
         if(!opponent){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Победа: соперник не может продолжить игру.";}
-        turn=white?king:challenger;return boardText();
+        turn=white?this.king:challenger;return boardText();
     }
     private boolean hasCapture(boolean white){for(int y=0;y<8;y++)for(int x=0;x<8;x++)if(ownChecker(board[y][x],white)&&hasCaptureFrom(x,y,white))return true;return false;}
     private boolean hasCaptureFrom(int x,int y,boolean white){char p=board[y][x];int dir=white?1:-1;for(int dx:new int[]{-2,2})for(int dy:new int[]{-2,2}){int X=x+dx,Y=y+dy;if(!inside(X,Y)||board[Y][X]!='.')continue;if(!Character.isUpperCase(p)&&Integer.signum(dy)!=dir)continue;char m=board[y+dy/2][x+dx/2];if(m!='.'&&(white?Character.isLowerCase(m):Character.isUpperCase(m)))return true;}return false;}
@@ -180,11 +181,11 @@ final class ChallengeGames {
         return "Выпало "+a+" и "+b+". Ваши ходы: /king match move <от 1-24> <на 1-24>. "+pointsText();
     }
     private String backgammonMove(ServerPlayer p,String from,String to){
-        int a,b;try{a=Integer.parseInt(from)-1;b=Integer.parseInt(to)-1;}catch(Exception e){return "Используйте номера пунктов от 1 до 24.";}
-        if(a<0||a>23||b<0||b>23||dice.isEmpty())return "Сначала бросьте кубики и укажите пункты 1-24.";
-        boolean white=p.getUUID().equals(challenger);int sign=white?1:-1;int distance=Math.abs(b-a);
-        if((white&&b<=a)||(!white&&b>=a)||!dice.remove(Integer.valueOf(distance)))return "Ход не соответствует направлению или значению кубика.";
-        if(Integer.signum(backgammon[a])!=sign||backgammon[a]==0||backgammon[b]*sign< -1)return "Нельзя переместить эту шашку.";
+        int a,b;try{a=Integer.parseInt(from)-1;b=to.equalsIgnoreCase("off")?(player.getUUID().equals(challenger)?24:-1):Integer.parseInt(to)-1;}catch(Exception e){return "Используйте пункты 1-24 и off для снятия шашки.";}
+        if(a<0||a>23||b< -1||b>24||dice.isEmpty())return "Сначала бросьте кубики и укажите пункты 1-24.";
+        boolean white=p.getUUID().equals(challenger);int sign=white?1:-1;int distance=bearingOff ? (white?24-a:a+1) : Math.abs(b-a);
+        boolean bearingOff = white ? b==24 && a+distance>=24 : b==-1 && a-distance<0;\n        if((!bearingOff && ((white&&b<=a)||(!white&&b>=a))) || !dice.remove(Integer.valueOf(distance)))return "Ход не соответствует направлению или значению кубика.";
+        if(Integer.signum(backgammon[a])!=sign||backgammon[a]==0||(!bearingOff && backgammon[b]*sign< -1))return "Нельзя переместить эту шашку.";
         backgammon[a]-=sign;if(backgammon[a]==0)backgammon[a]=0;
         if(backgammon[b]==-sign)backgammon[b]=0;
         backgammon[b]+=sign;
