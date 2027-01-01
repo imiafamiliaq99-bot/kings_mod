@@ -134,6 +134,16 @@ final class KingGame {
 
     void join(ServerPlayer player) {
         RoyalItems.enforce(player, false, null);
+        boolean hasMenu = false;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            if (player.getInventory().getItem(i).is(RoyalItems.MENU)) {
+                hasMenu = true;
+                break;
+            }
+        }
+        if (!hasMenu && player.getInventory().getFreeSlot() >= 0) {
+            player.getInventory().add(new net.minecraft.world.item.ItemStack(RoyalItems.MENU));
+        }
         monarchy.join(player.getUUID());
     }
 
