@@ -24,6 +24,8 @@ final class KingMenus {
                     () -> game.quests().openKingMenu(player)));
             buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Королевские указы",
                     "Запреты на мобов и добычу блоков", () -> game.decrees().open(player)));
+            buttons.add(new Menus.Button(Items.COMPASS, "Власть над миром",
+                    "Погода, природа, гвардия и события", () -> game.worldAuthority().open(player)));
         }
         Menus.open(player, "Королевское меню", buttons);
     }
