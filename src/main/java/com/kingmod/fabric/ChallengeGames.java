@@ -39,6 +39,7 @@ final class ChallengeGames {
     private UUID turn;
     private final char[][] board = new char[8][8];
     private final int[] ping = new int[2];
+    private final Map<UUID,String> pingVotes = new HashMap<>();
     private double pingT = 0.5, pingSpeed = 0.025;
     private int pingDirection = -1, pingWaitingPlayer = -1, pingServeWait;
     private long pingDeadline;
@@ -328,7 +329,18 @@ final class ChallengeGames {
     }
 
     String point(ServerPlayer player,String side){
-        return "Теперь очки начисляются автоматически: отбивайте движущийся мяч командой /king match hit.";
+        if(game!=KingChallenges.Game.PING_PONG)return "Подсчёт очков доступен только в пинг-понге.";
+        if(!participant(player))return "Вы не участник.";
+        String normalized=side.toLowerCase(Locale.ROOT);
+        if(!normalized.equals("challenger")&&!normalized.equals("king"))return "Укажите challenger или king.";
+        pingVotes.put(player.getUUID(),normalized);
+        if(pingVotes.size()<2)return "Ваш результат записан. Второй участник должен подтвердить: /king match point "+normalized+".";
+        String first=pingVotes.get(challenger),second=pingVotes.get(king);
+        pingVotes.clear();
+        if(first==null||second==null||!first.equals(second))return "Участники указали разные результаты. Голоса сброшены; повторите подтверждение.";
+        int i=normalized.equals("challenger")?0:1; ping[i]++;
+        if(ping[i]>=11&&ping[i]-ping[1-i]>=2){finished=true;result=i==0?Result.CHALLENGER:Result.KING;return "Матч завершён: "+ping[0]+":"+ping[1]+". Победил "+(i==0?"претендент":"король")+".";}
+        return "Очко подтверждено обоими игроками. Счёт пинг-понга: "+ping[0]+":"+ping[1]+".";
     }
     String hit(ServerPlayer player){
         if(game!=KingChallenges.Game.PING_PONG)return "Отбивать мяч можно только в пинг-понге.";
