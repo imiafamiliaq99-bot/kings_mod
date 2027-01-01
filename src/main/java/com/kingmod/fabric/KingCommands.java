@@ -36,6 +36,7 @@ final class KingCommands {
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
                 .then(player("challenge", games, (game, p) -> game.challenges().openGames(p)))
                 .then(Commands.literal("match")
+                        .executes(c -> { games.get().challenges().status(c.getSource().getPlayerOrException()); return 1; })
                         .then(Commands.literal("status").executes(c -> {
                             games.get().challenges().status(c.getSource().getPlayerOrException());
                             return 1;
