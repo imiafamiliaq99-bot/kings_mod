@@ -1,0 +1,23 @@
+name: probe
+on: { push: { branches: [probe] } }
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with: { java-version: '25', distribution: 'microsoft' }
+      - run: |
+          chmod +x gradlew && ./gradlew -q compileJava
+          JAR=$(find ~/.gradle .gradle -name '*.jar' | grep -iE 'minecraft.*(merged|common|26\.3)' | head -20)
+          echo "$JAR"
+          CP=$(echo "$JAR" | tr '\n' ':')
+          p(){ javap -p -cp "$CP" "$1" | grep -E "$2" || echo "?? $1 $2"; }
+          echo == ride; javap -p -c -cp "$CP" net.minecraft.world.entity.Entity | grep -A60 -E 'boolean startRiding\(net.minecraft.world.entity.Entity, boolean' | head -80
+          p net.minecraft.world.entity.Entity 'startRiding|stopRiding|setDeltaMovement|hurtMarked|needsSync|setGlowingTag|teleportTo|onGround|isShiftKeyDown|getPassengers|getVehicle'
+          p net.minecraft.server.ServerScoreboard 'PlayerTeam|addPlayerToTeam|removePlayerFromTeam'
+          p net.minecraft.world.scores.Scoreboard 'getPlayersTeam|addPlayerTeam|getPlayerTeam|addPlayerToTeam|removePlayerFromTeam'
+          p net.minecraft.world.scores.PlayerTeam 'setPlayerPrefix|setColor'
+          p net.minecraft.sounds.SoundEvents ' (BELL_BLOCK|CHICKEN_AMBIENT|VILLAGER_CELEBRATE|GOAT_HORN_SOUND_VARIANTS|NOTE_BLOCK_DIDGERIDOO|SLIME_JUMP|RAID_HORN)[;]'
+          p net.minecraft.server.level.ServerPlayer 'sendSystemMessage|sendOverlayMessage|addEffect'
+          p net.minecraft.network.protocol.game.ClientboundSetPassengersPacket 'public'
