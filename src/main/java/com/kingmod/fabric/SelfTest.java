@@ -185,8 +185,8 @@ final class SelfTest {
             check(chess.isFinished() && chess.result() == ChallengeGames.Result.CHALLENGER, "шахматный мат");
 
             ChallengeGames checkers = new ChallengeGames(KingChallenges.Game.CHECKERS, a.getUUID(), b.getUUID(), now);
-            String checkersFirst = checkers.move(a, "b1", "a2");
-            check(checkersFirst.contains("Шашки"), "первый ход в шашках: " + checkersFirst);
+            String checkersFirst = checkers.move(a, "b3", "a4");
+            check(checkersFirst.contains("Шашки"), "первый ход в шашках b3-a4: " + checkersFirst);
             String checkersSecond = checkers.move(b, "a6", "b5");
             check(checkersSecond.contains("Шашки"), "ответный ход в шашках: " + checkersSecond);
 
