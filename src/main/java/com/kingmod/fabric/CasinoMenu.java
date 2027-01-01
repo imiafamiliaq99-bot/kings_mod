@@ -52,7 +52,7 @@ final class CasinoMenu {
                 openBets(p, type, name, Math.min(Casino.MAX_BET, bet + 1))));
         buttons.add(new Menus.Button(Items.EMERALD, "+10", "Увеличить ставку", () ->
                 openBets(p, type, name, Math.min(Casino.MAX_BET, bet + 10))));
-        buttons.add(new Menus.Button(Items.LIME_DYE, "Сделать ставку", "Поставить " + bet + " МВ", () -> {
+        buttons.add(new Menus.Button(Items.EMERALD, "Сделать ставку", "Поставить " + bet + " МВ", () -> {
             play(p, type, bet);
             openBets(p, type, name, bet);
         }));
