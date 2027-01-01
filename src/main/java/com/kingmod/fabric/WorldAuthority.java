@@ -52,16 +52,19 @@ final class WorldAuthority {
     private void weatherMenu(ServerPlayer king) {
         if (!requireKing(king)) return;
         Menus.open(king, "Королевская погода", List.of(
-                new Menus.Button(Items.SUNFLOWER, "Ясная погода", "Очистить небо на 10 минут", () -> {
-                    (ServerLevel) king.level().setWeatherParameters(12000, 0, false, false);
+                new Menus.Button(Items.SUNFLOWER, "Ясная погода", "Цена: 5 МВ; ясно на 10 минут", () -> {
+                    if (!charge(king, 5)) return;
+                    ((ServerLevel) king.level()).setWeatherParameters(12000, 0, false, false);
                     announce("Король приказал: отныне ясная погода!");
                 }),
-                new Menus.Button(Items.WATER_BUCKET, "Дождь", "Дождь на 10 минут", () -> {
-                    (ServerLevel) king.level().setWeatherParameters(0, 12000, true, false);
+                new Menus.Button(Items.WATER_BUCKET, "Дождь", "Цена: 5 МВ; дождь на 10 минут", () -> {
+                    if (!charge(king, 5)) return;
+                    ((ServerLevel) king.level()).setWeatherParameters(0, 12000, true, false);
                     announce("Король повелел вызвать дождь!");
                 }),
-                new Menus.Button(Items.TRIDENT, "Гроза", "Гроза на 5 минут", () -> {
-                    (ServerLevel) king.level().setWeatherParameters(0, 6000, true, true);
+                new Menus.Button(Items.TRIDENT, "Гроза", "Цена: 10 МВ; гроза на 5 минут", () -> {
+                    if (!charge(king, 10)) return;
+                    ((ServerLevel) king.level()).setWeatherParameters(0, 6000, true, true);
                     announce("Король повелел: да начнётся гроза!");
                 }),
                 new Menus.Button(Items.ARROW, "Назад", "К управлению миром", () -> open(king))
@@ -73,7 +76,7 @@ final class WorldAuthority {
         if (!charge(king, 12)) return;
         blessingTicks = 20 * 60;
         announce("Король благословил землю! Культуры рядом с ним растут быстрее в течение минуты.");
-        (ServerLevel) king.level().sendParticles(ParticleTypes.HAPPY_VILLAGER, king.getX(), king.getY() + 1,
+        ((ServerLevel) king.level()).sendParticles(ParticleTypes.HAPPY_VILLAGER, king.getX(), king.getY() + 1,
                 king.getZ(), 50, 8, 3, 8, 0.1);
     }
 
@@ -119,7 +122,7 @@ final class WorldAuthority {
                 wolf.setPos(king.getX() + Math.cos(angle) * 2, king.getY(), king.getZ() + Math.sin(angle) * 2);
                 wolf.setYRot(king.getYRot());
                 wolf.tame(king);
-                if ((ServerLevel) king.level().addFreshEntity(wolf)) made++;
+                if (((ServerLevel) king.level()).addFreshEntity(wolf)) made++;
             }
         }
         if (made > 0) game.economy().spendTreasury(19);
@@ -161,7 +164,7 @@ final class WorldAuthority {
             entity.setPos(king.getX() + Math.cos(angle) * (1.5 + i * 0.25),
                     king.getY(), king.getZ() + Math.sin(angle) * (1.5 + i * 0.25));
             entity.setYRot(king.getYRot());
-            if ((ServerLevel) king.level().addFreshEntity(entity)) made++;
+            if (((ServerLevel) king.level()).addFreshEntity(entity)) made++;
         }
         if (made > 0) game.economy().spendTreasury(made * 2L);
         Abilities.tell(king, "По королевскому приказу призвано: " + made + " × " + id + " (цена " + (made * 2) + " МВ)");
@@ -175,7 +178,7 @@ final class WorldAuthority {
             double angle = Math.PI * 2 * i / count;
             entity.setPos(king.getX() + Math.cos(angle) * 7, king.getY(), king.getZ() + Math.sin(angle) * 7);
             entity.setYRot(king.getYRot());
-            (ServerLevel) king.level().addFreshEntity(entity);
+            ((ServerLevel) king.level()).addFreshEntity(entity);
         }
     }
 
