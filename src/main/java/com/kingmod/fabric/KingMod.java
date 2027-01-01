@@ -110,7 +110,8 @@ public final class KingMod implements ModInitializer {
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (game != null && entity instanceof ServerPlayer victim && source.getEntity() instanceof ServerPlayer attacker
-                    && attacker != victim && game.monarchy().isKing(victim.getUUID())) {
+                    && attacker != victim && game.monarchy().isKing(victim.getUUID())
+                    && !game.challenges().isDueling(victim.getUUID())) {
                 game.justice().assault(attacker);
             }
             return !isProtected(entity, source);
