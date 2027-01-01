@@ -1,0 +1,233 @@
+package com.kingmod.fabric;
+
+import java.util.*;
+import net.minecraft.server.level.ServerPlayer;
+
+/**
+ * Серверная логика королевских состязаний.
+ * Координаты досок: a1-h8. В шахматах реализованы обычные ходы фигур и шах/мат;
+ * рокировка и взятие на проходе пока не поддерживаются.
+ */
+final class ChallengeGames {
+    enum Result { NONE, KING, CHALLENGER, DRAW }
+    private static final class Question {
+        final String text, answer;
+        final List<String> options;
+        Question(String text, String answer, String... options) {
+            this.text=text; this.answer=answer; this.options=List.of(options);
+        }
+    }
+    private static final List<Question> QUESTIONS = List.of(
+        new Question("Какая планета Солнечной системы самая большая?", "юпитер", "Марс", "Юпитер", "Сатурн", "Земля"),
+        new Question("Сколько сторон у шестиугольника?", "6", "5", "6", "7", "8"),
+        new Question("Какой химический символ у золота?", "au", "Ag", "Au", "Fe", "O"),
+        new Question("Кто написал роман «Евгений Онегин»?", "пушкин", "Лермонтов", "Гоголь", "Пушкин", "Толстой"),
+        new Question("Чему равен квадратный корень из 144?", "12", "10", "11", "12", "14"),
+        new Question("Как называется процесс превращения жидкости в газ?", "испарение", "плавление", "испарение", "конденсация", "кристаллизация"),
+        new Question("Сколько минут в двух часах?", "120", "60", "100", "120", "180"),
+        new Question("Какой океан самый большой?", "тихий", "Атлантический", "Индийский", "Северный Ледовитый", "Тихий"),
+        new Question("Как называется ближайшая к Земле звезда?", "солнце", "Сириус", "Проксима Центавра", "Солнце", "Вега"),
+        new Question("Сколько будет 7 × 8?", "56", "48", "54", "56", "64"),
+        new Question("В каком году закончилась Вторая мировая война?", "1945", "1939", "1941", "1945", "1950"),
+        new Question("Как называется наука о грибах?", "микология", "ботаника", "микология", "зоология", "экология")
+    );
+
+    private final KingChallenges.Game game;
+    private final UUID challenger, king;
+    private final Random random = new Random();
+    private UUID turn;
+    private final char[][] board = new char[8][8];
+    private final int[] ping = new int[2];
+    private int quizRound, quizChallenger, quizKing, questionIndex;
+    private long questionDeadline;
+    private Question question;
+    private final int[] backgammon = new int[24];
+    private final List<Integer> dice = new ArrayList<>();
+    private boolean finished;
+    private Result result = Result.NONE;
+    private String lastMessage = "";
+
+    ChallengeGames(KingChallenges.Game game, UUID challenger, UUID king) {
+        this.game=game; this.challenger=challenger; this.king=king; this.turn=challenger;
+        if (game == KingChallenges.Game.CHESS) initChess();
+        if (game == KingChallenges.Game.CHECKERS) initCheckers();
+        if (game == KingChallenges.Game.BACKGAMMON) initBackgammon();
+        if (game == KingChallenges.Game.QUIZ) nextQuestion(0);
+    }
+
+    private void initChess() {
+        String[] rows={"rnbqkbnr","pppppppp","........","........","........","........","PPPPPPPP","RNBQKBNR"};
+        for(int y=0;y<8;y++) for(int x=0;x<8;x++) board[y][x]=rows[7-y].charAt(x);
+        turn=challenger;
+    }
+    private void initCheckers() {
+        for(int y=0;y<8;y++) for(int x=0;x<8;x++) board[y][x]='.';
+        for(int y=0;y<3;y++) for(int x=0;x<8;x++) if((x+y)%2==1) board[y][x]='w';
+        for(int y=5;y<8;y++) for(int x=0;x<8;x++) if((x+y)%2==1) board[y][x]='b';
+        turn=challenger;
+    }
+    private void initBackgammon() {
+        backgammon[0]=15; backgammon[23]=-15; turn=challenger;
+    }
+    boolean isFinished(){ return finished; }
+    Result result(){ return result; }
+    String status(long gameTime) {
+        if(finished) return "Состязание завершено: "+result;
+        return switch(game) {
+            case CHESS, CHECKERS -> boardText();
+            case BACKGAMMON -> "Нарды: "+pointsText()+"\nХод: "+name(turn)+". /king match roll, затем /king match move <от 1-24> <на 1-24>.";
+            case PING_PONG -> "Пинг-понг: претендент "+ping[0]+" : "+ping[1]+" король. До 11 очков с разницей 2. Очко: /king match point <challenger|king>.";
+            case QUIZ -> "Викторина, раунд "+quizRound+"/10. Счёт: претендент "+quizChallenger+" : "+quizKing+" король. Вопрос: "+(question==null?"—":question.text)+" Варианты: "+(question==null?"":String.join(" / ",question.options));
+        };
+    }
+    private String boardText() {
+        StringBuilder s=new StringBuilder(game==KingChallenges.Game.CHESS?"Шахматы (претендент — белые, король — чёрные):\n":"Шашки (претендент — белые, король — чёрные):\n");
+        for(int y=7;y>=0;y--){s.append(y+1).append(" ");for(int x=0;x<8;x++)s.append(board[y][x]).append(' ');s.append('\n');}
+        s.append("  a b c d e f g h\nХод: ").append(name(turn)).append(". Ход: /king match move <от> <на>.");
+        return s.toString();
+    }
+    private String pointsText(){StringBuilder s=new StringBuilder();for(int i=23;i>=0;i--)if(backgammon[i]!=0)s.append(i+1).append(':').append(backgammon[i]).append(' ');return s.toString();}
+    private String name(UUID id){return id.equals(challenger)?"претендент":"король";}
+
+    String move(ServerPlayer player, String from, String to) {
+        if(!participant(player)) return "Вы не участник состязания.";
+        if(!turn.equals(player.getUUID())) return "Сейчас ходит "+name(turn)+".";
+        if(game==KingChallenges.Game.CHESS) return chessMove(from,to);
+        if(game==KingChallenges.Game.CHECKERS) return checkersMove(from,to);
+        if(game==KingChallenges.Game.BACKGAMMON) return backgammonMove(player,from,to);
+        return "В этой игре команда move не используется.";
+    }
+    private String chessMove(String from,String to) {
+        int[] a=square(from), b=square(to); if(a==null||b==null)return "Укажите клетки, например e2 e4.";
+        char p=board[a[1]][a[0]], target=board[b[1]][b[0]];
+        if(p=='.'||Character.isUpperCase(p)!=turn.equals(challenger))return "На исходной клетке нет вашей фигуры.";
+        if(target!='.'&&Character.isUpperCase(target)==Character.isUpperCase(p))return "Нельзя бить свою фигуру.";
+        if(Character.toLowerCase(target)=='k')return "Короля нельзя брать: поставьте мат.";
+        if(!chessShape(p,a[0],a[1],b[0],b[1]))return "Недопустимый ход фигуры или путь перекрыт.";
+        char old=board[b[1]][b[0]]; board[b[1]][b[0]]=p; board[a[1]][a[0]]='.';
+        if(inCheck(Character.isUpperCase(p))) {board[a[1]][a[0]]=p;board[b[1]][b[0]]=old;return "Такой ход оставляет вашего короля под шахом.";}
+        if(Character.toLowerCase(p)=='p'&&(b[1]==7||b[1]==0))board[b[1]][b[0]]=Character.isUpperCase(p)?'Q':'q';
+        boolean white=Character.isUpperCase(p);
+        if(!hasLegalChessMove(!white)) {
+            if(inCheck(!white)){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Мат! Победил "+name(white?challenger:king)+".";}
+            finished=true;result=Result.DRAW;return "Пат! Ничья.";
+        }
+        turn=turn.equals(challenger)?king:challenger;
+        return "Ход принят. "+(inCheck(!white)?"Шах! ":"")+boardText();
+    }
+    private boolean chessShape(char p,int x,int y,int X,int Y){
+        int dx=X-x,dy=Y-y,ax=Math.abs(dx),ay=Math.abs(dy); char q=Character.toLowerCase(p);int dir=Character.isUpperCase(p)?1:-1;
+        if(q=='p'){if(dx==0&&board[Y][X]=='.'&&dy==dir)return true;if(dx==0&&board[Y][X]=='.'&&dy==2*dir&&y==(dir==1?1:6)&&board[y+dir][x]=='.')return true;return ax==1&&dy==dir&&board[Y][X]!='.';}
+        if(q=='n')return ax*ay==2;
+        if(q=='k')return Math.max(ax,ay)==1;
+        if(q=='r'&&dx!=0&&dy!=0)return false;if(q=='b'&&ax!=ay)return false;if(q=='q'&&!(dx==0||dy==0||ax==ay))return false;
+        if(q=='r'||q=='b'||q=='q'){int sx=Integer.signum(dx),sy=Integer.signum(dy);int cx=x+sx,cy=y+sy;while(cx!=X||cy!=Y){if(board[cy][cx]!='.')return false;cx+=sx;cy+=sy;}return true;}
+        return false;
+    }
+    private boolean inCheck(boolean white){
+        int kx=-1,ky=-1;char kingChar=white?'K':'k';
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++)if(board[y][x]==kingChar){kx=x;ky=y;}
+        if(kx<0)return true;
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++){char p=board[y][x];if(p=='.'||Character.isUpperCase(p)==white)continue;if(attacks(p,x,y,kx,ky))return true;}
+        return false;
+    }
+    private boolean attacks(char p,int x,int y,int X,int Y){
+        int dx=X-x,dy=Y-y,ax=Math.abs(dx),ay=Math.abs(dy);char q=Character.toLowerCase(p);
+        if(q=='p')return ax==1&&dy==(Character.isUpperCase(p)?1:-1);
+        if(q=='n')return ax*ay==2;if(q=='k')return Math.max(ax,ay)==1;
+        if(q=='r'&&dx!=0&&dy!=0)return false;if(q=='b'&&ax!=ay)return false;if(q=='q'&&!(dx==0||dy==0||ax==ay))return false;
+        if(q!='r'&&q!='b'&&q!='q')return false;
+        int sx=Integer.signum(dx),sy=Integer.signum(dy);for(int cx=x+sx,cy=y+sy;cx!=X||cy!=Y;cx+=sx,cy+=sy)if(board[cy][cx]!='.')return false;return true;
+    }
+    private boolean hasLegalChessMove(boolean white){
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++){char p=board[y][x];if(p=='.'||Character.isUpperCase(p)!=white)continue;
+            for(int Y=0;Y<8;Y++)for(int X=0;X<8;X++){char t=board[Y][X];if(t!='.'&&Character.isUpperCase(t)==white)continue;if(Character.toLowerCase(t)=='k'||!chessShape(p,x,y,X,Y))continue;
+                board[Y][Y]=board[Y][Y]; // no-op to keep simulation local
+                board[Y][X]=p;board[y][x]='.';boolean safe=!inCheck(white);board[y][x]=p;board[Y][X]=t;if(safe)return true;
+            }
+        }return false;
+    }
+    private String checkersMove(String from,String to){
+        int[] a=square(from),b=square(to);if(a==null||b==null)return "Укажите клетки, например b6 c5.";
+        char p=board[a[1]][a[0]],t=board[b[1]][b[0]];boolean white=turn.equals(challenger);
+        if(p=='.'||(white?p!='w'&&p!='W':p!='b'&&p!='B'))return "На исходной клетке нет вашей шашки.";
+        if(t!='.'||((b[0]+b[1])%2==0))return "Клетка назначения занята или светлая.";
+        int dx=b[0]-a[0],dy=b[1]-a[1],dir=white?1:-1;boolean king=Character.isUpperCase(p);
+        boolean capture=Math.abs(dx)==2&&Math.abs(dy)==2;
+        if(capture){char mid=board[a[1]+dy/2][a[0]+dx/2];if(mid=='.'||(white?Character.isLowerCase(mid):Character.isUpperCase(mid)))return "На пути нет шашки соперника.";}
+        else if(Math.abs(dx)!=1||Math.abs(dy)!=1||(!king&&Integer.signum(dy)!=dir))return "Недопустимый ход.";
+        if(hasCapture(white)&&!capture)return "Взятие обязательно.";
+        board[b[1]][b[0]]=p;board[a[1]][a[0]]='.';if(capture)board[a[1]+dy/2][a[0]+dx/2]='.';
+        if((white&&b[1]==7)||(!white&&b[1]==0))board[b[1]][b[0]]=white?'W':'B';
+        if(capture&&hasCaptureFrom(b[0],b[1],white)){return "Продолжите серию взятий с "+to+".";}
+        boolean opponent=hasAnyCheckers(!white)&&hasAnyMove(!white);
+        if(!opponent){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Победа: соперник не может продолжить игру.";}
+        turn=white?king:challenger;return boardText();
+    }
+    private boolean hasCapture(boolean white){for(int y=0;y<8;y++)for(int x=0;x<8;x++)if(ownChecker(board[y][x],white)&&hasCaptureFrom(x,y,white))return true;return false;}
+    private boolean hasCaptureFrom(int x,int y,boolean white){char p=board[y][x];int dir=white?1:-1;for(int dx:new int[]{-2,2})for(int dy:new int[]{-2,2}){int X=x+dx,Y=y+dy;if(!inside(X,Y)||board[Y][X]!='.')continue;if(!Character.isUpperCase(p)&&Integer.signum(dy)!=dir)continue;char m=board[y+dy/2][x+dx/2];if(m!='.'&&(white?Character.isLowerCase(m):Character.isUpperCase(m)))return true;}return false;}
+    private boolean ownChecker(char p,boolean white){return white?(p=='w'||p=='W'):(p=='b'||p=='B');}
+    private boolean hasAnyCheckers(boolean white){for(char[] row:board)for(char p:row)if(ownChecker(p,white))return true;return false;}
+    private boolean hasAnyMove(boolean white){for(int y=0;y<8;y++)for(int x=0;x<8;x++)if(ownChecker(board[y][x],white)){if(hasCaptureFrom(x,y,white))return true;int dir=white?1:-1;for(int dx:new int[]{-1,1})for(int dy:new int[]{-1,1})if(inside(x+dx,y+dy)&&board[y+dy][x+dx]=='.'&&(Character.isUpperCase(board[y][x])||Integer.signum(dy)==dir))return true;}return false;}
+    private static boolean inside(int x,int y){return x>=0&&x<8&&y>=0&&y<8;}
+    private static int[] square(String s){if(s==null||s.length()!=2)return null;int x=Character.toLowerCase(s.charAt(0))-'a',y=s.charAt(1)-'1';return inside(x,y)?new int[]{x,y}:null;}
+
+    String roll(ServerPlayer player){
+        if(game!=KingChallenges.Game.BACKGAMMON)return "Бросок кубиков доступен только в нардах.";
+        if(!participant(player)||!turn.equals(player.getUUID()))return "Сейчас не ваш ход.";
+        if(!dice.isEmpty())return "Сначала используйте выпавшие значения.";
+        int a=random.nextInt(6)+1,b=random.nextInt(6)+1;for(int i=0;i<(a==b?4:2);i++)dice.add(i<2?a:b);
+        return "Выпало "+a+" и "+b+". Ваши ходы: /king match move <от 1-24> <на 1-24>. "+pointsText();
+    }
+    private String backgammonMove(ServerPlayer p,String from,String to){
+        int a,b;try{a=Integer.parseInt(from)-1;b=Integer.parseInt(to)-1;}catch(Exception e){return "Используйте номера пунктов от 1 до 24.";}
+        if(a<0||a>23||b<0||b>23||dice.isEmpty())return "Сначала бросьте кубики и укажите пункты 1-24.";
+        boolean white=p.getUUID().equals(challenger);int sign=white?1:-1;int distance=Math.abs(b-a);
+        if((white&&b<=a)||(!white&&b>=a)||!dice.remove(Integer.valueOf(distance)))return "Ход не соответствует направлению или значению кубика.";
+        if(Integer.signum(backgammon[a])!=sign||backgammon[a]==0||backgammon[b]*sign< -1)return "Нельзя переместить эту шашку.";
+        backgammon[a]-=sign;if(backgammon[a]==0)backgammon[a]=0;
+        if(backgammon[b]==-sign)backgammon[b]=0;
+        backgammon[b]+=sign;
+        int total=0;for(int n:backgammon)if(n*sign>0)total+=n*sign;
+        if(total==0){finished=true;result=white?Result.CHALLENGER:Result.KING;return "Все шашки соперника выведены. Победа "+name(p.getUUID())+".";}
+        if(dice.isEmpty()){turn=white?king:challenger;return "Ход завершён. "+pointsText();}
+        return "Ход принят. Остались значения кубиков "+dice+". "+pointsText();
+    }
+
+    String point(ServerPlayer player,String side){
+        if(game!=KingChallenges.Game.PING_PONG)return "Подсчёт очков доступен только в пинг-понге.";
+        if(!participant(player))return "Вы не участник.";
+        int i=side.equalsIgnoreCase("challenger")?0:side.equalsIgnoreCase("king")?1:-1;
+        if(i<0)return "Укажите challenger или king.";
+        ping[i]++;
+        if(ping[i]>=11&&ping[i]-ping[1-i]>=2){finished=true;result=i==0?Result.CHALLENGER:Result.KING;return "Матч завершён: "+ping[0]+":"+ping[1]+". Победил "+(i==0?"претендент":"король")+".";}
+        return "Счёт пинг-понга: "+ping[0]+":"+ping[1]+".";
+    }
+
+    String answer(ServerPlayer player,String answer,long gameTime){
+        if(game!=KingChallenges.Game.QUIZ)return "Ответы доступны только в викторине.";
+        if(!participant(player))return "Вы не участник.";
+        if(finished)return "Викторина уже завершена.";
+        if(gameTime>questionDeadline){nextQuestion(gameTime);return "Время вышло. Следующий вопрос: "+question.text;}
+        if(question==null)return "Вопрос не найден.";
+        if(normalize(answer).equals(normalize(question.answer))){
+            if(player.getUUID().equals(challenger))quizChallenger++;else quizKing++;
+            quizRound++;
+            if(quizRound>=10){finished=true;result=quizChallenger==quizKing?Result.DRAW:quizChallenger>quizKing?Result.CHALLENGER:Result.KING;return "Викторина завершена! "+quizChallenger+":"+quizKing+". "+resultText();}
+            nextQuestion(gameTime);return "Верно! Счёт "+quizChallenger+":"+quizKing+". Следующий вопрос: "+question.text+" Варианты: "+String.join(" / ",question.options);
+        }
+        return "Неверно. Попробуйте ещё раз, пока не истекло время.";
+    }
+    private void nextQuestion(long now){
+        List<Question> pool=new ArrayList<>(QUESTIONS);Collections.shuffle(pool,random);question=pool.get(0);questionIndex++;questionDeadline=now+20*20;
+    }
+    String tick(long now){
+        if(game==KingChallenges.Game.QUIZ&&!finished&&now>questionDeadline){
+            quizRound++;if(quizRound>=10){finished=true;result=quizChallenger==quizKing?Result.DRAW:quizChallenger>quizKing?Result.CHALLENGER:Result.KING;return "Время вышло. Викторина завершена: "+quizChallenger+":"+quizKing+". "+resultText();}
+            nextQuestion(now);return "Время вышло. Следующий вопрос: "+question.text+" Варианты: "+String.join(" / ",question.options);
+        }return "";
+    }
+    private String resultText(){return result==Result.CHALLENGER?"Победил претендент.":result==Result.KING?"Победил король.":"Ничья.";}
+    private boolean participant(ServerPlayer p){return p.getUUID().equals(challenger)||p.getUUID().equals(king);}
+    private static String normalize(String s){return s.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]","");}
+}
