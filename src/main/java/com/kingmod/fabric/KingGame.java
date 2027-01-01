@@ -190,7 +190,7 @@ final class KingGame {
             String role = monarchy.isKing(id) ? "Король" : abilities.role(id);
             String quest = (quests.status(id) + custom.status(id)).replaceFirst("^ \\| ", "");
             ServerPlayNetworking.send(p, new HudPayload(king, monarchy.secondsLeft(), config.reignSeconds(),
-                    economy.balance(id), role, quest, events.title(), events.secondsLeft(), events.reversed(id)));
+                    economy.balance(id), role, quest, events.title(), events.secondsLeft(), events.reversed(id), justice.kneeling(id)));
         }
     }
 
