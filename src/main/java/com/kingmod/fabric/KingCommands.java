@@ -35,6 +35,10 @@ final class KingCommands {
                 }))
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
                 .then(player("challenge", games, (game, p) -> game.challenges().openGames(p)))
+                .then(Commands.literal("demandbow").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                    games.get().justice().demandBow(c.getSource().getPlayerOrException(), EntityArgument.getPlayer(c, "player"));
+                    return 1;
+                })))
                 .then(Commands.literal("match")
                         .executes(c -> { games.get().challenges().status(c.getSource().getPlayerOrException()); return 1; })
                         .then(Commands.literal("status").executes(c -> {
@@ -63,6 +67,10 @@ final class KingCommands {
                                             StringArgumentType.getString(c, "text"));
                                     return 1;
                                 })))
+                        .then(Commands.literal("hit").executes(c -> {
+                            games.get().challenges().hit(c.getSource().getPlayerOrException());
+                            return 1;
+                        }))
                         .then(Commands.literal("point")
                                 .then(Commands.argument("side", StringArgumentType.word())
                                         .suggests((c, b) -> { b.suggest("challenger"); b.suggest("king"); return b.buildFuture(); })
