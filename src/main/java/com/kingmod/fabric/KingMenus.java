@@ -24,6 +24,8 @@ final class KingMenus {
                     () -> game.shop().openTreasury(player)));
             buttons.add(new Menus.Button(Items.PAPER, "Назначить поручение", "Выбрать подданного",
                     () -> game.quests().openKingMenu(player)));
+            buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Королевские указы",
+                    "Запреты на мобов и добычу блоков", () -> game.decrees().open(player)));
         }
         Menus.open(player, "Королевское меню", buttons);
     }
