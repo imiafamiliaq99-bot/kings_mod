@@ -13,8 +13,6 @@ final class KingMenus {
         List<Menus.Button> buttons = new ArrayList<>();
         buttons.add(new Menus.Button(Items.EMERALD, "Магазин", "Купить ресурсы и предметы",
                 () -> game.shop().open(player)));
-        buttons.add(new Menus.Button(Items.GOLD_INGOT, "Казино", "Выбрать игру и размер ставки",
-                () -> game.casino().open(player)));
         buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Поручения", "Работа и задания",
                 () -> game.quests().openJobs(player)));
         if (game.monarchy().isKing(player.getUUID())) {

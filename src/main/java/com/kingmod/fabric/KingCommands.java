@@ -34,7 +34,6 @@ final class KingCommands {
                     if (game.monarchy().isKing(p.getUUID())) game.quests().openKingMenu(p);
                     else Abilities.tell(p, "Поручения назначает только король");
                 }))
-                .then(player("casino", games, (game, p) -> game.casino().open(p)))
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
                 .then(Commands.literal("law")
                         .executes(c -> {
