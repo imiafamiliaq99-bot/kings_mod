@@ -7,7 +7,7 @@ import net.minecraft.resources.Identifier;
 
 /** Всё, что клиент показывает на экране. Источник правды — сервер. */
 public record HudPayload(String king, int secondsLeft, int reignSeconds, long balance, String role, String quest,
-                         String event, int eventSeconds, boolean reversed) implements CustomPacketPayload {
+                         String event, int eventSeconds, boolean reversed, boolean kneeling) implements CustomPacketPayload {
     public static final Type<HudPayload> TYPE =
             new Type<>(Identifier.fromNamespaceAndPath(KingMod.ID, "hud"));
     public static final StreamCodec<FriendlyByteBuf, HudPayload> CODEC =
@@ -15,7 +15,7 @@ public record HudPayload(String king, int secondsLeft, int reignSeconds, long ba
 
     private HudPayload(FriendlyByteBuf buf) {
         this(buf.readUtf(), buf.readVarInt(), buf.readVarInt(), buf.readLong(), buf.readUtf(), buf.readUtf(),
-                buf.readUtf(), buf.readVarInt(), buf.readBoolean());
+                buf.readUtf(), buf.readVarInt(), buf.readBoolean(), buf.readBoolean());
     }
 
     private void write(FriendlyByteBuf buf) {
@@ -28,6 +28,7 @@ public record HudPayload(String king, int secondsLeft, int reignSeconds, long ba
         buf.writeUtf(event);
         buf.writeVarInt(eventSeconds);
         buf.writeBoolean(reversed);
+        buf.writeBoolean(kneeling);
     }
 
     @Override
