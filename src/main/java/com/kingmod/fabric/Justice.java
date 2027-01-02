@@ -261,14 +261,9 @@ final class Justice {
                 disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
                 disguise.proxy().setYRot(p.getYRot());
                 if (disguise.proxy().getType() == EntityTypes.ZOMBIE) {
-                    // Зомби горит только под открытым небом днём, без дождя и грозы.
-                    long timeOfDay = Math.floorMod(p.level().getDayTime(), 24000L);
-                    boolean exposedToSun = timeOfDay < 12000L
-                            && !p.level().isRaining()
-                            && !p.level().isThundering()
-                            && p.level().canSeeSky(p.blockPosition());
-                    if (!exposedToSun || !disguise.proxy().isOnFire()) {
-                        disguise.proxy().setRemainingFireTicks(0);
+                    // Переносим горение только тогда, когда сам зомби действительно горит.
+                    // Ванильная логика моба уже учитывает ночь, дождь и блоки над головой.
+                    if (!disguise.proxy().isOnFire()) {
                         p.setRemainingFireTicks(0);
                     } else {
                         p.setRemainingFireTicks(disguise.proxy().getRemainingFireTicks());
