@@ -35,8 +35,8 @@ public final class KingModClient implements ClientModInitializer {
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) -> state = payload);
         ClientPlayNetworking.registerGlobalReceiver(DisguisePayload.TYPE, (payload, context) -> {
-            if (payload.type() == 0) DISGUISES.remove(payload.playerId());
-            else DISGUISES.put(payload.playerId(), payload.type());
+            if (payload.disguiseType() == 0) DISGUISES.remove(payload.playerId());
+            else DISGUISES.put(payload.playerId(), payload.disguiseType());
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { state = null; DISGUISES.clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
