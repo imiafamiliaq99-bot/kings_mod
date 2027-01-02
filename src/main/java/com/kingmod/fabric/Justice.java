@@ -253,7 +253,7 @@ final class Justice {
                 it.remove();
             } else if (disguise.type() == 2) {
                 var pos = p.blockPosition();
-                boolean inSun = (p.level().getDayTime() % 24000L) < 12300L
+                boolean inSun = (p.level().getOverworldClockTime() % 24000L) < 12300L
                         && !p.level().isRainingAt(pos)
                         && p.level().canSeeSky(pos)
                         && p.level().getBrightness(LightLayer.SKY, pos) > 7
