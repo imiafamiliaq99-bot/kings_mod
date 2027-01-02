@@ -5,7 +5,7 @@ import java.util.Properties;
 /** Все настраиваемые параметры. Некорректные значения заменяются значениями по умолчанию. */
 public record KingConfig(int reignSeconds, int serviceSeconds, int serviceReward, int servicePaymentsPerReign,
                          int treasuryStipend, int treasuryStipendCap, int maxTip, int eventIntervalSeconds,
-                         double eventChance, int payPeriodMinutes) {
+                         double eventChance, int payPeriodMinutes, int uprisingKillReward) {
 
     public static KingConfig defaults() {
         return from(new Properties());
@@ -22,7 +22,8 @@ public record KingConfig(int reignSeconds, int serviceSeconds, int serviceReward
                 integer(p, "maxTip", 25, 1),
                 integer(p, "eventIntervalSeconds", 45, 5),
                 chance(p, "eventChance", 0.35),
-                integer(p, "payPeriodMinutes", 10, 1));
+                integer(p, "payPeriodMinutes", 10, 1),
+                integer(p, "uprisingKillReward", 50, 0));
     }
 
     private static int integer(Properties p, String key, int fallback, int min) {

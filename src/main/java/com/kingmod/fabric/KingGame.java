@@ -153,6 +153,7 @@ final class KingGame {
         full.setProperty("eventIntervalSeconds", Integer.toString(d.eventIntervalSeconds()));
         full.setProperty("eventChance", Double.toString(d.eventChance()));
         full.setProperty("payPeriodMinutes", Integer.toString(d.payPeriodMinutes()));
+        full.setProperty("uprisingKillReward", Integer.toString(d.uprisingKillReward()));
         for (RoyalEvent e : RoyalEvent.values()) full.setProperty(EventScheduler.key(e), "10");
         full.putAll(p);
         if (!full.equals(p)) {

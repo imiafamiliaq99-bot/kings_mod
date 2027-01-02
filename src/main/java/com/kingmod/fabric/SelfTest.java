@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -16,7 +17,7 @@ import net.minecraft.world.level.block.Blocks;
 /** Проверка механик на настоящем сервере с двумя манекенами. Включается переменной KINGMOD_SELFTEST. */
 final class SelfTest {
     private static int t, failures;
-    private static Human a, b, c;
+    private static Human a, b, c, d;
     private static float health;
 
     private SelfTest() {}
@@ -126,7 +127,7 @@ final class SelfTest {
             check(economy.balance(a.getUUID()) == before + 30, "своё поручение текстом");
             b.getInventory().setSelectedSlot(0);
             b.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE));
-            game.custom().need(b, a, 5, 20);
+            game.custom().need(b, a, b.getMainHandItem(), 5, 20);
             a.getInventory().setSelectedSlot(0);
             a.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE, 8));
             check(game.custom().deliver(a, b) && a.getMainHandItem().getCount() == 3
@@ -149,6 +150,32 @@ final class SelfTest {
             long money = economy.balance(a.getUUID());
             game.justice().punish(b, a, Justice.Kind.FINE);
             check(economy.balance(a.getUUID()) == money - 20, "штраф");
+        }
+        if (t == 645) {
+            float hp = a.getHealth();
+            a.hurtServer(level, a.damageSources().playerAttack(b), 4);
+            check(a.getHealth() == hp, "вне восстания король не может бить людей");
+
+            // Король выбирает предмет щелчком в инвентаре, подданный сдаёт его издалека.
+            b.getInventory().add(new ItemStack(Items.IRON_INGOT));
+            game.quests().openNeed(b, a);
+            var menu = b.containerMenu;
+            for (int i = 27; i < menu.slots.size(); i++) {
+                if (menu.slots.get(i).getItem().is(Items.IRON_INGOT)) {
+                    menu.clicked(i, 0, ContainerInput.PICKUP, b);
+                    break;
+                }
+            }
+            b.containerMenu.clicked(3, 0, ContainerInput.PICKUP, b);
+            b.containerMenu.clicked(7, 0, ContainerInput.PICKUP, b);
+            check(game.custom().status(a.getUUID()).contains("0/2"), "предмет выбран из инвентаря, количество 2");
+            a.getInventory().clearContent();
+            a.getInventory().add(new ItemStack(Items.IRON_INGOT, 5));
+            int had = b.getInventory().countItem(Items.IRON_INGOT);
+            game.quests().deliverRemote(a);
+            check(a.getInventory().countItem(Items.IRON_INGOT) == 3
+                    && b.getInventory().countItem(Items.IRON_INGOT) == had + 2
+                    && game.custom().status(a.getUUID()).isEmpty(), "дистанционная сдача ресурсов");
         }
         if (t == 660) {
             // Повторное наказание раньше 30 секунд запрещено, поэтому темницу проверяем напрямую.
@@ -218,6 +245,13 @@ final class SelfTest {
             check(quiz.status(now).contains("Вопрос:"), "викторина выдаёт вопрос");
             check(quiz.tick(now + 401).contains("Следующий вопрос"), "викторина обновляет вопрос по таймеру");
 
+        }
+        if (t == 740) d = Human.spawn(game.server(), level, "Chetvertyi", 0.5, 201, 8.5);
+        if (t == 865) {
+            long treasury = economy.treasury();
+            d.hurtServer(level, a.damageSources().playerAttack(a), 1000);
+            check(!d.isAlive(), "во время восстания король может бить");
+            check(economy.treasury() == treasury + 50, "убийство бунтовщика пополняет казну");
         }
         if (t == 830) {
             c = Human.spawn(game.server(), level, "Tretiy", -2.5, 201, 0.5);

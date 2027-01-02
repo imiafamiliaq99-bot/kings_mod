@@ -32,6 +32,7 @@ public final class KingMod implements ModInitializer {
     static final Logger LOG = LoggerFactory.getLogger(ID);
     private KingGame game;
     private static KingMod instance;
+    private long lastNoHitNotice;
 
     /** Для автоматических тестов. */
     static KingGame game() { return instance.game; }
@@ -106,8 +107,17 @@ public final class KingMod implements ModInitializer {
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (game != null && entity instanceof ServerPlayer victim && source.getEntity() instanceof ServerPlayer attacker
-                    && attacker != victim && game.monarchy().isKing(victim.getUUID()) && !game.uprising().active()) {
-                game.justice().assault(attacker);
+                    && attacker != victim && !game.uprising().active()) {
+                if (game.monarchy().isKing(victim.getUUID())) {
+                    game.justice().assault(attacker);
+                } else if (game.monarchy().isKing(attacker.getUUID())) {
+                    long time = attacker.level().getGameTime();
+                    if (time - lastNoHitNotice >= 60 || time < lastNoHitNotice) {
+                        lastNoHitNotice = time;
+                        Abilities.tell(attacker, "Король не может бить людей, пока нет восстания");
+                    }
+                    return false;
+                }
             }
             return !isProtected(entity, source);
         });

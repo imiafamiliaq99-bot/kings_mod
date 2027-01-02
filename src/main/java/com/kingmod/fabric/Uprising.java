@@ -81,7 +81,11 @@ final class Uprising {
 
     /** Гибель короля во время восстания: корона достаётся убийце, иначе случайному бунтовщику. */
     void onDeath(ServerPlayer victim, DamageSource source) {
-        if (!active() || !game.monarchy().isKing(victim.getUUID())) return;
+        if (!active()) return;
+        if (!game.monarchy().isKing(victim.getUUID())) {
+            rewardKing(victim, source);
+            return;
+        }
         ServerPlayer next = source.getEntity() instanceof ServerPlayer killer && killer != victim ? killer : null;
         if (next == null) {
             List<ServerPlayer> rebels = subjects();
@@ -94,6 +98,18 @@ final class Uprising {
         } else {
             broadcast("Король пал, но преемника нет: трон остаётся за ним.");
         }
+        game.save();
+    }
+
+    /** Король убил подданного во время восстания: казна получает награду. */
+    private void rewardKing(ServerPlayer victim, DamageSource source) {
+        ServerPlayer king = game.king();
+        int reward = game.config().uprisingKillReward();
+        if (king == null || reward <= 0) return;
+        var killer = source.getEntity() != null ? source.getEntity() : victim.getKillCredit();
+        if (killer != king) return;
+        game.economy().stipend(reward, Long.MAX_VALUE);
+        broadcast("Король подавил бунтовщика " + victim.getGameProfile().name() + ": +" + reward + " МВ в казну");
         game.save();
     }
 

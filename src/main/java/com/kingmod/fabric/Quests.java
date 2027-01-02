@@ -4,6 +4,7 @@ import com.kingmod.core.Court.Role;
 import com.kingmod.core.QuestBoard;
 import com.kingmod.core.QuestType;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -58,9 +59,92 @@ final class Quests {
         }
         buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Своё поручение текстом",
                 "/king task <ник> <награда> <что сделать>", king::closeContainer));
-        buttons.add(new Menus.Button(Items.HOPPER, "Потребовать предмет из руки",
-                "/king need <ник> <количество> <награда>", king::closeContainer));
+        buttons.add(new Menus.Button(Items.HOPPER, "Потребовать предмет",
+                "Выбрать из вашего инвентаря и указать количество", () -> openNeedTargets(king)));
         Menus.open(king, "Королевские поручения", buttons);
+    }
+
+    private void openNeedTargets(ServerPlayer king) {
+        List<Menus.Button> buttons = new ArrayList<>();
+        for (ServerPlayer p : game.server().getPlayerList().getPlayers()) {
+            if (p == king) continue;
+            buttons.add(new Menus.Button(Items.PLAYER_HEAD, p.getGameProfile().name(), "Потребовать у него предмет",
+                    () -> openNeed(king, p)));
+        }
+        Menus.open(king, "У кого потребовать", buttons);
+    }
+
+    /** Король щёлкает по предмету в своём инвентаре (нижняя часть окна); предмет остаётся на месте. */
+    void openNeed(ServerPlayer king, ServerPlayer to) {
+        if (!game.monarchy().isKing(king.getUUID()) || king == to) {
+            Abilities.tell(king, "Требовать предметы может только король у другого игрока");
+            return;
+        }
+        Menus.openPicker(king, "Нажмите на предмет внизу", List.of(
+                new Menus.Button(Items.PAPER, "Что принести?", "Нажмите на предмет в своём инвентаре",
+                        () -> {})), stack -> {
+            if (RoyalItems.isModItem(stack)) Abilities.tell(king, "Королевские вещи требовать нельзя");
+            else openAmount(king, to, stack.copyWithCount(1), 1, 10);
+        });
+    }
+
+    private void openAmount(ServerPlayer king, ServerPlayer to, ItemStack sample, int count, int reward) {
+        int nextReward = reward == 0 ? 10 : reward == 10 ? 25 : reward == 25 ? 50 : reward == 50 ? 100 : 0;
+        Menus.open(king, "Количество: " + count, List.of(
+                amount(king, to, sample, count - 16, reward, "-16"),
+                amount(king, to, sample, count - 1, reward, "-1"),
+                new Menus.Button(sample.getItem(), sample.getHoverName().getString() + " ×" + count,
+                        "Для игрока " + to.getGameProfile().name(), () -> {}),
+                amount(king, to, sample, count + 1, reward, "+1"),
+                amount(king, to, sample, count + 16, reward, "+16"),
+                amount(king, to, sample, count + 64, reward, "+64"),
+                new Menus.Button(Items.GOLD_INGOT, "Награда из казны: " + reward + " МВ", "Нажмите, чтобы изменить",
+                        () -> openAmount(king, to, sample, count, nextReward)),
+                new Menus.Button(Items.EMERALD_BLOCK, "Поручить", "Принести " + count + " шт.", () -> {
+                    if (game.server().getPlayerList().getPlayer(to.getUUID()) == to) {
+                        game.custom().need(king, to, sample, count, reward);
+                    }
+                    king.closeContainer();
+                }),
+                new Menus.Button(Items.ARROW, "Назад", "Выбрать другой предмет", () -> openNeed(king, to))));
+    }
+
+    private Menus.Button amount(ServerPlayer king, ServerPlayer to, ItemStack sample, int count, int reward,
+                                String label) {
+        int clamped = Math.max(1, Math.min(640, count));
+        return new Menus.Button(Items.PAPER, label, "Станет " + clamped, () -> openAmount(king, to, sample, clamped, reward));
+    }
+
+    /** Дистанционная сдача: всё подходящее под поручения уходит из инвентаря прямо к королю. */
+    void deliverRemote(ServerPlayer p) {
+        ServerPlayer king = game.king();
+        if (king == null || king == p || !king.isAlive()) {
+            Abilities.tell(p, king == p ? "Король не сдаёт ресурсы сам себе" : "Сейчас некому принять ресурсы");
+            return;
+        }
+        var inventory = p.getInventory();
+        List<ItemStack> stacks = new ArrayList<>();
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = inventory.getItem(i);
+            // Зачарованные, переименованные, повреждённые и заполненные вещи не забираем.
+            if (!stack.isEmpty() && !RoyalItems.isModItem(stack) && stack.getComponentsPatch().isEmpty()) stacks.add(stack);
+        }
+        // Для дани сначала уходит то, что дешевле.
+        stacks.sort(Comparator.comparingInt(s -> s.is(Items.NETHERITE_INGOT) ? 3 : s.is(Items.DIAMOND) ? 2
+                : s.is(Items.EMERALD) ? 1 : 0));
+        int sent = 0;
+        for (ItemStack stack : stacks) {
+            int before = stack.getCount();
+            if (!game.custom().accept(p, king, stack)) accept(p, king, stack);
+            sent += before - stack.getCount();
+        }
+        inventory.setChanged();
+        if (sent == 0) {
+            Abilities.tell(p, "Сдавать нечего: нет поручения на ресурсы или подходящих обычных предметов");
+        } else {
+            Abilities.tell(p, "Отправлено королю предметов: " + sent);
+            Abilities.tell(king, p.getGameProfile().name() + " прислал вам предметов: " + sent);
+        }
     }
 
     private void openTargets(ServerPlayer king, QuestType type, int extra) {
@@ -110,7 +194,10 @@ final class Quests {
 
     /** Подданный отдаёт королю то, что держит в руке. */
     boolean deliver(ServerPlayer p, ServerPlayer king) {
-        ItemStack hand = p.getMainHandItem();
+        return accept(p, king, p.getMainHandItem());
+    }
+
+    private boolean accept(ServerPlayer p, ServerPlayer king, ItemStack hand) {
         if (hand.isEmpty() || RoyalItems.isModItem(hand)) return false;
         Item item = hand.getItem();
         UUID id = p.getUUID();
@@ -222,7 +309,12 @@ final class Quests {
                 job(p, Role.BODYGUARD, Items.IRON_SWORD, "Телохранитель", "30 с рядом с королём — 10 МВ"),
                 job(p, Role.COOK, Items.COOKED_BEEF, "Личный повар", "Отдайте королю 4 блюда — 20 МВ"),
                 job(p, Role.PORTER, Items.SADDLE, "Королевский носильщик", "Катайте короля 10 с — 8 МВ"),
-                job(p, Role.JESTER, Items.BELL, "Главный шут", "5 поклонов королю — 10 МВ")));
+                job(p, Role.JESTER, Items.BELL, "Главный шут", "5 поклонов королю — 10 МВ"),
+                new Menus.Button(Items.ENDER_CHEST, "Сдать ресурсы королю",
+                        "Издалека: всё нужное по поручениям из инвентаря", () -> {
+                            deliverRemote(p);
+                            p.closeContainer();
+                        })));
     }
 
     private Menus.Button job(ServerPlayer p, Role role, Item icon, String name, String hint) {

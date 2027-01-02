@@ -28,10 +28,9 @@ final class Custom {
         create(king, to, text, null, 1, reward);
     }
 
-    void need(ServerPlayer king, ServerPlayer to, int count, int reward) {
-        ItemStack sample = king.getMainHandItem();
+    void need(ServerPlayer king, ServerPlayer to, ItemStack sample, int count, int reward) {
         if (sample.isEmpty() || RoyalItems.isModItem(sample)) {
-            Abilities.tell(king, "Возьмите в руку обычный предмет — образец");
+            Abilities.tell(king, "Выберите обычный предмет");
             return;
         }
         String id = BuiltInRegistries.ITEM.getKey(sample.getItem()).toString();
@@ -47,7 +46,7 @@ final class Custom {
             return;
         }
         Abilities.tell(to, "Поручение короля: " + text + ". Награда " + reward + " МВ, срок 10 минут"
-                + (item == null ? "" : ". Отдайте предметы ПКМ по королю"));
+                + (item == null ? "" : ". Сдайте ПКМ по королю или издалека: /king deliver"));
         Abilities.tell(king, "Поручено " + to.getGameProfile().name()
                 + (item == null ? ". Засчитать: /king done <ник>" : ""));
     }
@@ -68,7 +67,11 @@ final class Custom {
     }
 
     boolean deliver(ServerPlayer p, ServerPlayer king) {
-        ItemStack hand = p.getMainHandItem();
+        return accept(p, king, p.getMainHandItem());
+    }
+
+    /** Принимает из стопки столько, сколько нужно поручению. */
+    boolean accept(ServerPlayer p, ServerPlayer king, ItemStack hand) {
         if (hand.isEmpty() || RoyalItems.isModItem(hand)) return false;
         String id = BuiltInRegistries.ITEM.getKey(hand.getItem()).toString();
         var task = tasks.of(p.getUUID()).orElse(null);

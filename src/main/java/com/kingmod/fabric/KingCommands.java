@@ -27,6 +27,7 @@ final class KingCommands {
                 })
                 .then(player("shop", games, (game, p) -> game.shop().open(p)))
                 .then(player("jobs", games, (game, p) -> game.quests().openJobs(p)))
+                .then(player("deliver", games, (game, p) -> game.quests().deliverRemote(p)))
                 .then(player("quests", games, (game, p) -> game.quests().describe(p)))
                 .then(player("treasury", games, (game, p) -> game.shop().openTreasury(p)))
                 .then(player("quest", games, (game, p) -> {
@@ -135,15 +136,11 @@ final class KingCommands {
                                             StringArgumentType.getString(c, "text"));
                                     return 1;
                                 })))))
-                .then(Commands.literal("need").then(Commands.argument("player", EntityArgument.player())
-                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 640))
-                                .then(Commands.argument("reward", IntegerArgumentType.integer(0, 100)).executes(c -> {
-                                    games.get().custom().need(c.getSource().getPlayerOrException(),
-                                            EntityArgument.getPlayer(c, "player"),
-                                            IntegerArgumentType.getInteger(c, "count"),
-                                            IntegerArgumentType.getInteger(c, "reward"));
-                                    return 1;
-                                })))))
+                .then(Commands.literal("need").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                    games.get().quests().openNeed(c.getSource().getPlayerOrException(),
+                            EntityArgument.getPlayer(c, "player"));
+                    return 1;
+                })))
                 .then(Commands.literal("done").then(Commands.argument("player", EntityArgument.player()).executes(c -> {
                     games.get().custom().done(c.getSource().getPlayerOrException(), EntityArgument.getPlayer(c, "player"));
                     return 1;
