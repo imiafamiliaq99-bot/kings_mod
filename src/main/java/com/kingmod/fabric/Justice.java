@@ -9,9 +9,7 @@ import java.util.Iterator;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -185,7 +183,7 @@ final class Justice {
         if (disguise == null) return;
         var attribute = player.getAttribute(Attributes.MAX_HEALTH);
         if (attribute != null) attribute.setBaseValue(disguise.oldMaxHealth());
-        player.setHealth(Math.min(disguise.oldHealth(), player.getMaxHealth()));
+        if (player.isAlive()) player.setHealth(Math.min(disguise.oldHealth(), player.getMaxHealth()));
     }
 
     private void restoreShrink(ServerPlayer player) {
