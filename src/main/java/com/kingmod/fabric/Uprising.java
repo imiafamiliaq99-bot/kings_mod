@@ -13,9 +13,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
 
-/** Народное восстание: большинство подданных голосует, и король на 2 минуты теряет бессмертие. */
+/** Народное восстание: большинство подданных голосует, и король на 3 минуты теряет бессмертие. */
 final class Uprising {
-    private static final int DURATION = 120 * 20;
+    private static final int DURATION = 180 * 20;
     private final KingGame game;
     private final Set<UUID> votes = new HashSet<>();
     private final Random random = new Random();
@@ -61,7 +61,7 @@ final class Uprising {
         game.challenges().cancel("Испытание прервано восстанием.");
         for (ServerPlayer p : game.server().getPlayerList().getPlayers()) {
             p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("ВОССТАНИЕ!")));
-            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("Король смертен 2 минуты")));
+            p.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("Король смертен 3 минуты")));
             Abilities.sound(p, SoundEvents.RAID_HORN.value());
         }
     }

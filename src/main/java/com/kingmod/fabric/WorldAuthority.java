@@ -228,7 +228,12 @@ final class WorldAuthority {
         game.server().getPlayerList().getPlayers().forEach(p -> Abilities.tell(p, message));
     }
 
+    /** Единая проверка для меню, всех кнопок и /king summon. */
     private boolean requireKing(ServerPlayer player) {
+        if (game.uprising().active()) {
+            Abilities.tell(player, "Во время восстания управление миром не работает");
+            return false;
+        }
         if (game.monarchy().isKing(player.getUUID())) return true;
         Abilities.tell(player, "Управлять миром может только король.");
         return false;

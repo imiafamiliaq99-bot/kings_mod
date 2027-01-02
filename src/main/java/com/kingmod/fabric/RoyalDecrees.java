@@ -37,6 +37,9 @@ final class RoyalDecrees {
             "minecraft:deepslate_iron_ore", "minecraft:oak_log", "minecraft:stone"
     };
 
+    /** Цена введения запрета из казны; отмена бесплатна. */
+    static final int KILL_PRICE = 20, SPAWN_PRICE = 30, BREAK_PRICE = 25;
+
     private final KingGame game;
     private final Set<String> killBans = new HashSet<>();
     private final Set<String> spawnBans = new HashSet<>();
@@ -67,11 +70,11 @@ final class RoyalDecrees {
         if (!requireKing(king)) return;
         Menus.open(king, "Королевские указы", List.of(
                 new Menus.Button(Items.IRON_SWORD, "Запрет убийства",
-                        "Запретить убивать выбранных существ", () -> openMobList(king, "kill")),
+                        "Запретить убивать существ — " + KILL_PRICE + " МВ из казны", () -> openMobList(king, "kill")),
                 new Menus.Button(Items.SPAWNER, "Запрет появления",
-                        "Запретить появление выбранных существ", () -> openMobList(king, "spawn")),
+                        "Запретить появление — " + SPAWN_PRICE + " МВ из казны", () -> openMobList(king, "spawn")),
                 new Menus.Button(Items.BARRIER, "Запрет добычи",
-                        "Запретить ломать выбранные блоки", () -> openBlockList(king))));
+                        "Запретить добычу — " + BREAK_PRICE + " МВ из казны", () -> openBlockList(king))));
     }
 
     private void openMobList(ServerPlayer king, String law) {
@@ -84,7 +87,8 @@ final class RoyalDecrees {
             String name = displayName(id);
             boolean enabled = active.contains(id);
             buttons.add(new Menus.Button(icon, (enabled ? "ЗАПРЕЩЕНО: " : "РАЗРЕШЕНО: ") + name,
-                    "Нажмите, чтобы " + (enabled ? "отменить" : "ввести") + " запрет",
+                    enabled ? "Отменить запрет бесплатно"
+                            : "Ввести запрет: " + price(law) + " МВ из казны (" + game.economy().treasury() + ")",
                     () -> {
                         toggleKnown(law, id);
                         game.save();
@@ -102,7 +106,8 @@ final class RoyalDecrees {
             boolean enabled = blockBans.contains(id);
             buttons.add(new Menus.Button(Items.IRON_PICKAXE,
                     (enabled ? "§a[ЗАПРЕЩЕНО] " : "§7[РАЗРЕШЕНО] ") + displayName(id),
-                    "Нажмите, чтобы " + (enabled ? "отменить" : "ввести") + " запрет",
+                    enabled ? "Отменить запрет бесплатно"
+                            : "Ввести запрет: " + BREAK_PRICE + " МВ из казны (" + game.economy().treasury() + ")",
                     () -> {
                         toggleKnown("break", id);
                         game.save();
@@ -131,7 +136,15 @@ final class RoyalDecrees {
         return result.toString();
     }
 
-    private void toggleKnown(String law, String id) {
+    private static int price(String law) {
+        return switch (law) {
+            case "kill" -> KILL_PRICE;
+            case "spawn" -> SPAWN_PRICE;
+            default -> BREAK_PRICE;
+        };
+    }
+
+    private boolean toggleKnown(String law, String id) {
         Set<String> target = switch (law) {
             case "kill" -> killBans;
             case "spawn" -> spawnBans;
@@ -140,7 +153,13 @@ final class RoyalDecrees {
         };
         boolean enabled;
         if (target.remove(id)) enabled = false;
-        else { target.add(id); enabled = true; }
+        else if (game.economy().spendTreasury(price(law))) { target.add(id); enabled = true; }
+        else {
+            ServerPlayer ruler = game.king();
+            if (ruler != null) Abilities.tell(ruler, "Не хватает денег в казне: запрет стоит " + price(law)
+                    + " МВ, есть " + game.economy().treasury());
+            return false;
+        }
         String text = switch (law) {
             case "kill" -> "убийство";
             case "spawn" -> "появление";
@@ -153,6 +172,7 @@ final class RoyalDecrees {
                 .filter(p -> p != king)
                 .forEach(p -> Abilities.tell(p, "Королевский указ: " + text + " — " + displayName(id)
                         + (enabled ? " запрещено" : " разрешено")));
+        return true;
     }
 
     boolean toggleFromCommand(ServerPlayer king, String law, String rawId) {
@@ -173,7 +193,7 @@ final class RoyalDecrees {
             Abilities.tell(king, "Неизвестный объект: " + rawId);
             return false;
         }
-        toggleKnown(law, id.toString());
+        if (!toggleKnown(law, id.toString())) return false;
         game.save();
         return true;
     }

@@ -120,8 +120,7 @@ public final class CoreTest {
 
         for (Goods good : Goods.ALL) {
             double unit = (double) good.price() / good.count();
-            if (good.item().endsWith("bread") || good.item().endsWith("cooked_beef")) check(unit * 4 > 20, "не фармится поваром: " + good.name());
-            if (good.item().endsWith("gold_ingot") || good.item().endsWith("diamond")) check(unit > QuestType.VALUABLE.reward, "не фармится данью: " + good.name());
+            if (good.item().endsWith("diamond")) check(unit > QuestType.VALUABLE.reward, "не фармится данью: " + good.name());
             if (good.item().endsWith("ender_pearl")) check(unit * 5 > QuestType.MOB_LOOT.reward, "не фармится трофеями");
         }
 

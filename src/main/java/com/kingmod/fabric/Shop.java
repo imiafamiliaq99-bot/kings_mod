@@ -46,10 +46,10 @@ final class Shop {
 
     private void openCosmetics(ServerPlayer p) {
         Menus.open(p, "Косметика", List.of(
-                sale(p, RoyalItems.PEASANT_HAT, "Шляпа крестьянина", 30, () -> give(p, new ItemStack(RoyalItems.PEASANT_HAT))),
-                sale(p, RoyalItems.DIADEM, "Золотая диадема", 100, () -> give(p, new ItemStack(RoyalItems.DIADEM))),
-                sale(p, RoyalItems.FOOL_CAP, "Шапка шута", 50, () -> give(p, new ItemStack(RoyalItems.FOOL_CAP))),
-                sale(p, Items.LEATHER_CHESTPLATE, "Одежда слуги", 75, () -> {
+                sale(p, RoyalItems.PEASANT_HAT, "Шляпа крестьянина", 15, () -> give(p, new ItemStack(RoyalItems.PEASANT_HAT))),
+                sale(p, RoyalItems.DIADEM, "Золотая диадема", 50, () -> give(p, new ItemStack(RoyalItems.DIADEM))),
+                sale(p, RoyalItems.FOOL_CAP, "Шапка шута", 25, () -> give(p, new ItemStack(RoyalItems.FOOL_CAP))),
+                sale(p, Items.LEATHER_CHESTPLATE, "Одежда слуги", 38, () -> {
                     ItemStack coat = new ItemStack(Items.LEATHER_CHESTPLATE);
                     coat.set(DataComponents.CUSTOM_NAME, Component.literal("Одежда слуги"));
                     return give(p, coat);
@@ -82,28 +82,28 @@ final class Shop {
 
     private void openGoods(ServerPlayer p) {
         Menus.open(p, "Предметы", List.of(
-                sale(p, Items.FIREWORK_ROCKET, "Фейерверк", 15, () -> give(p, new ItemStack(Items.FIREWORK_ROCKET))),
-                sale(p, Items.GOAT_HORN, "Рог призыва", 40, () -> give(p, new ItemStack(Items.GOAT_HORN))),
-                sale(p, Items.NAME_TAG, "Именная табличка", 25, () -> give(p, new ItemStack(Items.NAME_TAG))),
-                sale(p, Items.LEAD, "Поводок", 20, () -> give(p, new ItemStack(Items.LEAD)))));
+                sale(p, Items.FIREWORK_ROCKET, "Фейерверк", 8, () -> give(p, new ItemStack(Items.FIREWORK_ROCKET))),
+                sale(p, Items.GOAT_HORN, "Рог призыва", 20, () -> give(p, new ItemStack(Items.GOAT_HORN))),
+                sale(p, Items.NAME_TAG, "Именная табличка", 13, () -> give(p, new ItemStack(Items.NAME_TAG))),
+                sale(p, Items.LEAD, "Поводок", 10, () -> give(p, new ItemStack(Items.LEAD)))));
     }
 
     private void openMemes(ServerPlayer p) {
         Menus.open(p, "Мемные услуги", List.of(
-                sale(p, Items.FEATHER, "Кудахтанье случайному игроку", 50, () -> {
+                sale(p, Items.FEATHER, "Кудахтанье случайному игроку", 25, () -> {
                     Abilities.sound(randomPlayer(), SoundEvents.CHICKEN_AMBIENT_BABY.value());
                     return true;
                 }),
-                sale(p, Items.FIREWORK_STAR, "Персональный фейерверк", 75, () -> {
+                sale(p, Items.FIREWORK_STAR, "Персональный фейерверк", 38, () -> {
                     firework(p);
                     return true;
                 }),
-                new Menus.Button(Items.PAPER, "Объявление — 100 МВ", "Команда: /king announce <текст>", p::closeContainer),
-                sale(p, Items.BAKED_POTATO, "Титул «Главный картофель»", 150, () -> {
+                new Menus.Button(Items.PAPER, "Объявление — 50 МВ", "Команда: /king announce <текст>", p::closeContainer),
+                sale(p, Items.BAKED_POTATO, "Титул «Главный картофель»", 75, () -> {
                     game.abilities().title(randomPlayer().getUUID(), "Главный картофель", 300);
                     return true;
                 }),
-                sale(p, Items.EGG, "Мини-дождь из куриц", 200, () -> chickenRain(randomPlayer()))));
+                sale(p, Items.EGG, "Мини-дождь из куриц", 100, () -> chickenRain(randomPlayer()))));
     }
 
     private Menus.Button sale(ServerPlayer p, Item icon, String name, int price, BooleanSupplier deliver) {
@@ -196,7 +196,7 @@ final class Shop {
     void announce(ServerPlayer p, String text) {
         boolean paid = game.monarchy().isKing(p.getUUID())
                 ? spend(p, 50)
-                : game.economy().purchase(p.getUUID(), 100, () -> true);
+                : game.economy().purchase(p.getUUID(), 50, () -> true);
         if (!paid) {
             Abilities.tell(p, "Не хватает монет");
             return;

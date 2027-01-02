@@ -177,6 +177,18 @@ final class SelfTest {
                     && b.getInventory().countItem(Items.IRON_INGOT) == had + 2
                     && game.custom().status(a.getUUID()).isEmpty(), "дистанционная сдача ресурсов");
         }
+        if (t == 650) {
+            long treasury = economy.treasury();
+            check(game.decrees().toggleFromCommand(b, "kill", "minecraft:cow")
+                    && economy.treasury() == treasury - 20, "запрет убийства стоит 20 из казны");
+            check(game.decrees().toggleFromCommand(b, "kill", "minecraft:cow")
+                    && economy.treasury() == treasury - 20, "отмена запрета бесплатна");
+            long rest = economy.treasury();
+            economy.spendTreasury(rest);
+            check(!game.decrees().toggleFromCommand(b, "spawn", "minecraft:zombie") && economy.treasury() == 0,
+                    "без денег запрет не вводится");
+            economy.stipend(rest, Long.MAX_VALUE);
+        }
         if (t == 660) {
             // Повторное наказание раньше 30 секунд запрещено, поэтому темницу проверяем напрямую.
             game.justice().jail(a, 30);
@@ -275,6 +287,10 @@ final class SelfTest {
             check(!game.uprising().active(), "одного голоса из двух мало");
             game.uprising().vote(c);
             check(game.uprising().active(), "большинство поднимает восстание");
+            check(game.uprising().secondsLeft() == 180, "восстание длится 3 минуты");
+            long treasury = economy.treasury();
+            check(!game.worldAuthority().summon(a, "minecraft:pig", 1) && economy.treasury() == treasury,
+                    "во время восстания управление миром не работает");
         }
         if (t == 870) {
             a.hurtServer(level, b.damageSources().playerAttack(b), 1000);
