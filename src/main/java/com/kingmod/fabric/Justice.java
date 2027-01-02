@@ -260,12 +260,18 @@ final class Justice {
             } else {
                 disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
                 disguise.proxy().setYRot(p.getYRot());
-                if (disguise.proxy().getType() == EntityTypes.ZOMBIE && !p.level().canSeeSky(p.blockPosition())) {
-                    // Под крышей зомби не горит: убираем огонь и у прокси, и у игрока.
-                    disguise.proxy().setRemainingFireTicks(0);
-                    p.setRemainingFireTicks(0);
-                } else if (disguise.proxy().isOnFire() && !p.isOnFire()) {
-                    p.setRemainingFireTicks(8 * 20);
+                if (disguise.proxy().getType() == EntityTypes.ZOMBIE) {
+                    // Зомби горит только под открытым небом днём, без дождя и грозы.
+                    boolean exposedToSun = p.level().isDay()
+                            && !p.level().isRaining()
+                            && !p.level().isThundering()
+                            && p.level().canSeeSky(p.blockPosition());
+                    if (!exposedToSun || !disguise.proxy().isOnFire()) {
+                        disguise.proxy().setRemainingFireTicks(0);
+                        p.setRemainingFireTicks(0);
+                    } else {
+                        p.setRemainingFireTicks(disguise.proxy().getRemainingFireTicks());
+                    }
                 }
             }
         }
