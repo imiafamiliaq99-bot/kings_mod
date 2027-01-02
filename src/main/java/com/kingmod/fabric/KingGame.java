@@ -182,6 +182,7 @@ final class KingGame {
             player.getInventory().add(new net.minecraft.world.item.ItemStack(RoyalItems.MENU));
         }
         monarchy.join(player.getUUID());
+        justice.syncTo(player);
     }
 
     void leave(ServerPlayer player) {
