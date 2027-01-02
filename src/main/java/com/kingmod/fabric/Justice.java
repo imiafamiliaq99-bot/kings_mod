@@ -76,10 +76,10 @@ final class Justice {
             return;
         }
         if (now < sentenced.getOrDefault(p.getUUID(), 0)) {
-            Abilities.tell(king, "Этого подданного наказывали меньше 30 секунд назад");
+            Abilities.tell(king, "Этого подданного уже наказывали. Повторное наказание возможно через 2 минуты после предыдущего.");
             return;
         }
-        sentenced.put(p.getUUID(), now + 30 * 20);
+        sentenced.put(p.getUUID(), now + 120 * 20);
         switch (kind) {
             case FINE -> Abilities.tell(p, "Штраф: " + game.economy().fine(p.getUUID(), 20) + " МВ");
             case JAIL -> jail(p, 20);
