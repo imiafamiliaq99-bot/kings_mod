@@ -55,6 +55,12 @@ final class Human extends ServerPlayer {
         setShiftKeyDown(true);
     }
 
+    /** Принудительный поклон на заданное время. */
+    void kneel(int ticks) {
+        sneakTicks = ticks;
+        setShiftKeyDown(true);
+    }
+
     @Override
     public void tick() {
         if (sneakTicks > 0 && --sneakTicks == 0) setShiftKeyDown(false);

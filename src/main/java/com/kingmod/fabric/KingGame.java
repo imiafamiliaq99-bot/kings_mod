@@ -88,7 +88,6 @@ final class KingGame {
         if (now != period) {
             period = now;
             quests.newPeriod();
-            abilities.newPeriod();
         }
         if (stipendPeriod != period && monarchy.king().isPresent()) {
             stipendPeriod = period;
@@ -221,16 +220,18 @@ final class KingGame {
     }
 
     private void showStatus() {
+        server.getPlayerList().getPlayers().forEach(this::sendStatus);
+    }
+
+    void sendStatus(ServerPlayer p) {
+        if (!ServerPlayNetworking.canSend(p, HudPayload.TYPE)) return;
         String king = monarchy.king().map(this::name).orElse("—");
-        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-            UUID id = p.getUUID();
-            if (!ServerPlayNetworking.canSend(p, HudPayload.TYPE)) continue;
-            String role = monarchy.isKing(id) ? "Король" : abilities.role(id);
-            String quest = (quests.status(id) + custom.status(id)).replaceFirst("^ \\| ", "");
-            ServerPlayNetworking.send(p, new HudPayload(king, monarchy.secondsLeft(), config.reignSeconds(),
-                    economy.balance(id), role, quest, uprising.active() ? "ВОССТАНИЕ" : events.title(),
-                    uprising.active() ? uprising.secondsLeft() : events.secondsLeft(), events.reversed(id), justice.kneeling(id)));
-        }
+        UUID id = p.getUUID();
+        String role = monarchy.isKing(id) ? "Король" : abilities.role(id);
+        String quest = (quests.status(id) + custom.status(id)).replaceFirst("^ \\| ", "");
+        ServerPlayNetworking.send(p, new HudPayload(king, monarchy.secondsLeft(), config.reignSeconds(),
+                economy.balance(id), role, quest, uprising.active() ? "ВОССТАНИЕ" : events.title(),
+                uprising.active() ? uprising.secondsLeft() : events.secondsLeft(), events.reversed(id), justice.kneeling(id)));
     }
 
     String name(UUID id) {

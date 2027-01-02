@@ -56,6 +56,7 @@ final class Uprising {
         long present = subjects().stream().filter(p -> votes.contains(p.getUUID())).count();
         if (present < needed()) return;
         ticksLeft = DURATION;
+        game.abilities().release();
         game.justice().amnesty();
         game.challenges().cancel("Испытание прервано восстанием.");
         for (ServerPlayer p : game.server().getPlayerList().getPlayers()) {

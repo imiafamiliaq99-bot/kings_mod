@@ -22,13 +22,12 @@ final class RoyalItems {
     static final Item CROWN = register("crown", "Знак монаршей власти", true);
     static final Item MENU = register("royal_menu", "ПКМ: открыть магазин, казино и поручения", false);
 
-    static final Item LEASH = register("monarch_leash", "ПКМ по игроку: слуга. Shift+ПКМ: оседлать", false);
-    static final Item BELL = register("royal_bell", "ПКМ: звонарь. Shift+ПКМ: шут. В воздух: звон", false);
-    static final Item ROD = register("justice_rod", "ПКМ: модный приговор. Shift+ПКМ: прыгун", false);
-    static final Item DECREE = register("royal_decree", "ПКМ: телохранитель. Shift+ПКМ: приказ", false);
-    static final Item CARROT = register("power_carrot", "ПКМ по игроку: 30 секунд следовать за вами", false);
-    static final Item HORN = register("greatness_horn", "ПКМ: потребовать поклонов", false);
-    static final List<Item> REGALIA = List.of(LEASH, BELL, ROD, DECREE, CARROT, HORN);
+    static final Item LEASH = register("monarch_leash", "ПКМ: на поводок на минуту. Shift+ПКМ: оседлать", false);
+    static final Item BELL = register("royal_bell", "ПКМ: оглушить. Shift+ПКМ: шут. В воздух: набат", false);
+    static final Item ROD = register("justice_rod", "ПКМ: отбросить и ослепить. Shift+ПКМ: прыгун", false);
+    static final Item CARROT = register("power_carrot", "ПКМ по игроку: 15 секунд гипноза", false);
+    static final Item HORN = register("greatness_horn", "ПКМ: сбить с ног и поставить на колени", false);
+    static final List<Item> REGALIA = List.of(LEASH, BELL, ROD, CARROT, HORN);
 
     static final Item JESTER_CAP = register("jester_cap", "Колпак дворцового шута", true);
     static final Item JOKE_BUCKET = register("joke_bucket", "Модный приговор", true);

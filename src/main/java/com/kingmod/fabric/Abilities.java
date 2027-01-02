@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
+import net.minecraft.core.Holder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
@@ -20,18 +22,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 
 /** Королевские способности. Всё состояние живёт на сервере и сбрасывается при смене короля. */
 final class Abilities {
-    private static final int FOLLOW_TICKS = 30 * 20;
-    private static final int ORDER_TICKS = 60 * 20;
+    private static final int CARROT_TICKS = 15 * 20;
     private static final int HAT_TICKS = 20 * 20;
     private static final int RIDE_TICKS = 20 * 20;
-    private static final List<String> ORDERS = List.of(
-            "станцуйте для короля", "скажите королю комплимент", "изобразите курицу", "принесите королю цветок");
+    private static final int SERVANT_TICKS = 60 * 20;
+    private static final int RINGER_TICKS = 30 * 20;
+    private static final int JESTER_TICKS = 30 * 20;
+    private static final int JUMPER_TICKS = 20 * 20;
+    /** Повторить помеху на том же игроке можно не раньше чем через это время. */
+    private static final int TARGET_COOLDOWN = 20 * 20;
+    private static final double ITEM_RANGE = 12;
 
     private record Hat(Item item, int until) {}
     private record Ride(UUID rider, UUID mount, int until) {}
@@ -42,7 +51,6 @@ final class Abilities {
     private final Wages wages;
     private final Random random = new Random();
     private final Map<UUID, Integer> following = new HashMap<>();
-    private final Map<UUID, Integer> orders = new HashMap<>();
     private final Map<UUID, Integer> greeted = new HashMap<>();
     private final Map<UUID, Integer> bowDeadlines = new HashMap<>();
     private final Set<UUID> bowedForOrder = new java.util.HashSet<>();
@@ -50,12 +58,16 @@ final class Abilities {
     private final Map<UUID, Hat> hats = new HashMap<>();
     private record Title(String text, int until) {}
     private final Map<UUID, Title> titles = new HashMap<>();
-    private final java.util.Set<UUID> confirmedOrders = new java.util.HashSet<>();
+    private record Timed(UUID player, Role role) {}
+    private final Map<Timed, Integer> timedRoles = new HashMap<>();
+    private final Map<String, Integer> targetCooldowns = new HashMap<>();
+    /** Эффекты, наложенные предметами короля: их снимаем при смене власти. */
+    private final Map<UUID, Set<Holder<MobEffect>>> cursed = new HashMap<>();
     private final Economy economy;
     private Ride ride;
     private UUID pendingMount;
     private int pendingUntil;
-    private int now, nextUse, nextHorn;
+    private int now, nextUse, nextBell, nextHorn;
 
     Abilities(MinecraftServer server, KingConfig config, Economy economy) {
         this.server = server;
@@ -66,7 +78,7 @@ final class Abilities {
 
     /** Действие регалией по игроку. */
     void use(ServerPlayer king, ServerPlayer target, Item item) {
-        if (king == target || now < nextUse) return;
+        if (king == target || target.isSpectator() || now < nextUse || blockedByUprising(king)) return;
         nextUse = now + 10;
         UUID id = target.getUUID();
         boolean shift = king.isShiftKeyDown();
@@ -77,28 +89,56 @@ final class Abilities {
                 tell(king, "Отпустите Shift, чтобы сесть");
                 return;
             }
-            toggle(target, Role.SERVANT, "теперь вы слуга короля", "поводок снят");
-        } else if (item == RoyalItems.BELL) {
-            if (shift) toggle(target, Role.JESTER, "вы назначены дворцовым шутом", "вы больше не шут");
-            else toggle(target, Role.BELL_RINGER, "вы звонарь: приседайте, чтобы звонить", "вы больше не звонарь");
-        } else if (item == RoyalItems.ROD) {
-            if (shift) toggle(target, Role.JUMPER, "вы прыгающий подданный", "можно больше не прыгать");
-            else fashion(king, target);
-        } else if (item == RoyalItems.DECREE) {
-            if (shift && orders.remove(id) != null) {
-                if (confirmedOrders.add(id)) {
-                    economy.rewardOnce("order-" + System.currentTimeMillis() + "-" + id, id, 25);
-                    tell(target, "Приказ выполнен: +25 МВ");
-                }
-            } else if (shift) {
-                orders.put(id, now + ORDER_TICKS);
-                tell(target, "Королевский приказ: " + ORDERS.get(random.nextInt(ORDERS.size())) + "!");
+            if (court.has(id, Role.SERVANT)) {
+                endRole(target, Role.SERVANT);
+                lift(target, MobEffects.SLOWNESS, MobEffects.WEAKNESS, MobEffects.MINING_FATIGUE);
+                tell(target, "поводок снят");
             } else {
-                toggle(target, Role.BODYGUARD, "вы личный телохранитель короля", "вы больше не телохранитель");
+                if (!ready(king, target, "leash")) return;
+                appoint(target, Role.SERVANT, SERVANT_TICKS);
+                curse(target, MobEffects.SLOWNESS, SERVANT_TICKS, 1);
+                curse(target, MobEffects.WEAKNESS, SERVANT_TICKS, 1);
+                curse(target, MobEffects.MINING_FATIGUE, SERVANT_TICKS, 1);
+                tell(target, "Вы на поводке! Минуту вы слуга: слабость, медлительность и не отойти от короля");
+            }
+        } else if (item == RoyalItems.BELL) {
+            if (shift) {
+                if (court.has(id, Role.JESTER)) {
+                    endRole(target, Role.JESTER);
+                    lift(target, MobEffects.WEAKNESS);
+                    tell(target, "вы больше не шут");
+                } else {
+                    if (!ready(king, target, "jester")) return;
+                    appoint(target, Role.JESTER, JESTER_TICKS);
+                    curse(target, MobEffects.WEAKNESS, JESTER_TICKS, 1);
+                    tell(target, "Вы дворцовый шут: полминуты вас будет крутить и подбрасывать");
+                }
+            } else {
+                if (!ready(king, target, "bell")) return;
+                appoint(target, Role.BELL_RINGER, RINGER_TICKS);
+                stun(target, 10 * 20);
+                tell(target, "Колокол гремит прямо в голове! Вы оглушены на 10 секунд");
+            }
+        } else if (item == RoyalItems.ROD) {
+            if (shift) {
+                if (court.has(id, Role.JUMPER)) {
+                    endRole(target, Role.JUMPER);
+                    tell(target, "можно больше не прыгать");
+                } else {
+                    if (!ready(king, target, "jumper")) return;
+                    appoint(target, Role.JUMPER, JUMPER_TICKS);
+                    tell(target, "Приговор: прыгать 20 секунд без остановки!");
+                }
+            } else {
+                if (!ready(king, target, "rod")) return;
+                verdict(king, target);
             }
         } else if (item == RoyalItems.CARROT) {
-            following.put(id, now + FOLLOW_TICKS);
-            tell(target, "Морковка власти манит вас за королём!");
+            if (!ready(king, target, "carrot")) return;
+            following.put(id, now + CARROT_TICKS);
+            curse(target, MobEffects.GLOWING, CARROT_TICKS, 0);
+            curse(target, MobEffects.WEAKNESS, CARROT_TICKS, 1);
+            tell(target, "Морковка власти! 15 секунд вы идёте за королём и не сводите с него глаз");
         } else {
             return;
         }
@@ -108,52 +148,127 @@ final class Abilities {
 
     /** Действие регалией в воздух. */
     void useInAir(ServerPlayer king, Item item) {
-        if (item == RoyalItems.BELL && now >= nextUse) {
-            nextUse = now + 10;
+        if (blockedByUprising(king)) return;
+        if (item == RoyalItems.BELL && now >= nextBell) {
+            nextBell = now + 20 * 20;
             sound(king, SoundEvents.BELL_BLOCK);
-        } else if (item == RoyalItems.BELL && now >= nextUse) {
-            nextUse = now + 15 * 20;
-            sound(king, SoundEvents.BELL_BLOCK);
-            int affected = 0;
-            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (p == king || p.level() != king.level() || p.distanceToSqr(king) > 64) continue;
-                Vec3 away = new Vec3(p.getX() - king.getX(), 0, p.getZ() - king.getZ());
-                if (away.lengthSqr() < 0.01) away = new Vec3(1, 0, 0);
-                away = away.normalize();
-                push(p, new Vec3(away.x * 0.85, 0.38, away.z * 0.85));
-                tell(p, "Королевский звон отбросил вас!");
-                affected++;
+            List<ServerPlayer> hit = around(king);
+            for (ServerPlayer p : hit) {
+                stun(p, 7 * 20);
+                sound(p, SoundEvents.BELL_BLOCK);
+                tell(p, "Королевский набат оглушил вас!");
             }
-            tell(king, "Волна королевского звона: задеты игроки — " + affected);
+            tell(king, "Набат: оглушены игроки — " + hit.size());
         } else if (item == RoyalItems.HORN && now >= nextHorn) {
-            nextHorn = now + 30 * 20;
+            nextHorn = now + 45 * 20;
             sound(king, SoundEvents.RAID_HORN.value());
+            List<ServerPlayer> hit = around(king);
             for (ServerPlayer p : server.getPlayerList().getPlayers()) {
-                if (p != king) {
-                    bowDeadlines.put(p.getUUID(), now + 5 * 20);
-                    bowedForOrder.remove(p.getUUID());
+                if (p == king || p.isSpectator()) continue;
+                UUID id = p.getUUID();
+                bowDeadlines.put(id, now + 5 * 20);
+                bowedForOrder.remove(id);
+                if (hit.contains(p)) {
+                    p.stopRiding();
+                    knockback(king, p, 1.2, 0.5);
+                    curse(p, MobEffects.SLOWNESS, 5 * 20, 3);
+                    curse(p, MobEffects.DARKNESS, 5 * 20, 0);
+                    KingMod.game().justice().kneel(p, 5);
+                    bowedForOrder.add(id);
+                    tell(p, "Рог величия сбил вас с ног: 5 секунд на коленях!");
+                } else {
                     tell(p, "Приказ короля: поклонитесь (Shift)! Проверка через 5 секунд.");
                 }
             }
         }
     }
 
-    private void toggle(ServerPlayer target, Role role, String on, String off) {
-        tell(target, court.toggle(target.getUUID(), role) ? on : off);
+    /** Телохранитель назначается из меню и остаётся до отмены. */
+    void toggleBodyguard(ServerPlayer king, ServerPlayer target) {
+        boolean on = court.toggle(target.getUUID(), Role.BODYGUARD);
+        tell(target, on ? "вы личный телохранитель короля" : "вы больше не телохранитель");
+        tell(king, target.getGameProfile().name() + (on ? " теперь телохранитель" : " больше не телохранитель"));
+        labels();
     }
 
-    private void fashion(ServerPlayer king, ServerPlayer target) {
-        if (!target.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).isEmpty()) {
-            king.sendSystemMessage(Component.literal("Голова занята: приговор возможен только без шлема"));
-            return;
+    private boolean blockedByUprising(ServerPlayer king) {
+        if (!KingMod.game().uprising().active()) return false;
+        tell(king, "Во время восстания королевские предметы не действуют");
+        return true;
+    }
+
+    private boolean ready(ServerPlayer king, ServerPlayer target, String action) {
+        String key = action + ":" + target.getUUID();
+        int until = targetCooldowns.getOrDefault(key, 0);
+        if (now < until) {
+            tell(king, "На этом игроке повторить можно через " + ((until - now + 19) / 20) + " с");
+            return false;
         }
-        Item[] choices = {RoyalItems.JOKE_BUCKET, RoyalItems.JOKE_PUMPKIN, RoyalItems.JOKE_POT};
-        hats.put(target.getUUID(), new Hat(choices[random.nextInt(choices.length)], now + HAT_TICKS));
-        Vec3 away = new Vec3(target.getX() - king.getX(), 0, target.getZ() - king.getZ());
+        targetCooldowns.put(key, now + TARGET_COOLDOWN);
+        return true;
+    }
+
+    private void appoint(ServerPlayer target, Role role, int ticks) {
+        if (!court.has(target.getUUID(), role)) court.toggle(target.getUUID(), role);
+        timedRoles.put(new Timed(target.getUUID(), role), now + ticks);
+    }
+
+    private void endRole(ServerPlayer target, Role role) {
+        endRole(target.getUUID(), role);
+    }
+
+    private void endRole(UUID id, Role role) {
+        if (court.has(id, role)) court.toggle(id, role);
+        timedRoles.remove(new Timed(id, role));
+    }
+
+    private void curse(ServerPlayer p, Holder<MobEffect> effect, int ticks, int level) {
+        p.addEffect(new MobEffectInstance(effect, ticks, level));
+        cursed.computeIfAbsent(p.getUUID(), k -> new java.util.HashSet<>()).add(effect);
+    }
+
+    @SafeVarargs
+    private void lift(ServerPlayer p, Holder<MobEffect>... effects) {
+        for (Holder<MobEffect> effect : effects) p.removeEffect(effect);
+    }
+
+    private void liftAll(ServerPlayer p) {
+        Set<Holder<MobEffect>> effects = cursed.remove(p.getUUID());
+        if (effects != null) effects.forEach(p::removeEffect);
+    }
+
+    private void stun(ServerPlayer p, int ticks) {
+        curse(p, MobEffects.NAUSEA, ticks, 0);
+        curse(p, MobEffects.DARKNESS, ticks, 0);
+        curse(p, MobEffects.SLOWNESS, ticks, 3);
+        curse(p, MobEffects.MINING_FATIGUE, ticks, 2);
+    }
+
+    private List<ServerPlayer> around(ServerPlayer king) {
+        return server.getPlayerList().getPlayers().stream()
+                .filter(p -> p != king && p.isAlive() && !p.isSpectator() && p.level() == king.level()
+                        && p.distanceTo(king) <= ITEM_RANGE)
+                .toList();
+    }
+
+    private static void knockback(ServerPlayer from, ServerPlayer p, double force, double up) {
+        Vec3 away = new Vec3(p.getX() - from.getX(), 0, p.getZ() - from.getZ());
         if (away.lengthSqr() < 0.01) away = new Vec3(1, 0, 0);
         away = away.normalize();
-        push(target, new Vec3(away.x * 0.65, 0.62, away.z * 0.65));
-        tell(target, "Модный приговор вынесен! Королевская сила отбросила вас.");
+        push(p, new Vec3(away.x * force, up, away.z * force));
+    }
+
+    /** Жезл правосудия: отбрасывает, ослепляет и, если голова свободна, надевает позорный убор. */
+    private void verdict(ServerPlayer king, ServerPlayer target) {
+        if (target.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.HEAD).isEmpty()) {
+            Item[] choices = {RoyalItems.JOKE_BUCKET, RoyalItems.JOKE_PUMPKIN, RoyalItems.JOKE_POT};
+            hats.put(target.getUUID(), new Hat(choices[random.nextInt(choices.length)], now + HAT_TICKS));
+        }
+        target.stopRiding();
+        knockback(king, target, 1.5, 0.65);
+        curse(target, MobEffects.BLINDNESS, 5 * 20, 0);
+        curse(target, MobEffects.SLOWNESS, 8 * 20, 2);
+        tell(target, "Приговор жезла: вы отлетаете, слепнете и еле волочите ноги!");
     }
 
     private void startRide(ServerPlayer king, ServerPlayer mount) {
@@ -189,16 +304,11 @@ final class Abilities {
     void tick(ServerPlayer king, long period) {
         now++;
         following.values().removeIf(until -> until <= now);
-        Iterator<Map.Entry<UUID, Integer>> orderIterator = orders.entrySet().iterator();
-        while (orderIterator.hasNext()) {
-            var entry = orderIterator.next();
-            if (entry.getValue() > now) continue;
-            ServerPlayer target = server.getPlayerList().getPlayer(entry.getKey());
-            if (target != null && king != null) {
-                tell(target, "Срок королевского поручения истёк!");
-                KingMod.game().justice().royalOrderFailure(target);
-            }
-            orderIterator.remove();
+        var expired = timedRoles.entrySet().stream().filter(e -> e.getValue() <= now).map(Map.Entry::getKey).toList();
+        for (Timed timed : expired) {
+            endRole(timed.player(), timed.role());
+            ServerPlayer p = server.getPlayerList().getPlayer(timed.player());
+            if (p != null) tell(p, "Королевская повинность окончена");
         }
         hats.values().removeIf(h -> h.until() <= now);
         if (pendingMount != null) {
@@ -245,13 +355,24 @@ final class Abilities {
                 if (court.has(id, Role.BELL_RINGER)) sound(p, SoundEvents.BELL_BLOCK);
                 if (court.has(id, Role.JESTER)) sound(p, SoundEvents.VILLAGER_CELEBRATE);
             }
-            if (court.has(id, Role.JUMPER) && now % 40 == 0 && p.onGround() && !p.isVehicle()) {
-                push(p, new Vec3(0, 0.78, 0));
+            if (court.has(id, Role.JUMPER) && now % 15 == 0 && p.onGround() && !p.isVehicle()) {
+                push(p, new Vec3(0, 0.65, 0));
+            }
+            if (court.has(id, Role.JESTER) && now % 40 == 0) {
+                // Шута крутит: взгляд уводит в случайную сторону и слегка подбрасывает.
+                double angle = random.nextDouble() * Math.PI * 2;
+                p.lookAt(EntityAnchorArgument.Anchor.EYES,
+                        p.getEyePosition().add(Math.cos(angle), random.nextDouble() - 0.5, Math.sin(angle)));
+                if (p.onGround()) push(p, new Vec3(Math.cos(angle) * 0.35, 0.4, Math.sin(angle) * 0.35));
+                sound(p, SoundEvents.VILLAGER_CELEBRATE);
             }
             if (king == null || p == king) continue;
             boolean servant = court.has(id, Role.SERVANT);
             if ((servant || following.containsKey(id)) && now % 5 == 0 && (ride == null || !ride.mount().equals(id))) {
                 follow(p, king);
+            }
+            if (following.containsKey(id) && now % 4 == 0 && p.level() == king.level()) {
+                p.lookAt(EntityAnchorArgument.Anchor.EYES, king.getEyePosition());
             }
             if (now % 20 == 0) second(p, king, period);
         }
@@ -281,12 +402,15 @@ final class Abilities {
 
     private void follow(ServerPlayer p, ServerPlayer king) {
         if (p.isPassenger()) return;
-        if (p.level() != king.level() || p.distanceTo(king) > 24) {
+        if (p.level() != king.level() || p.distanceTo(king) > 12) {
             p.teleportTo(king.level(), king.getX(), king.getY(), king.getZ(), Set.of(), p.getYRot(), p.getXRot(), false);
             return;
         }
-        if (p.distanceTo(king) <= 4) return;
-        Vec3 dir = new Vec3(king.getX() - p.getX(), 0, king.getZ() - p.getZ()).normalize().scale(0.35);
+        double distance = p.distanceTo(king);
+        if (distance <= 3) return;
+        // Чем дальше подданный отошёл, тем сильнее его дёргает назад.
+        Vec3 dir = new Vec3(king.getX() - p.getX(), 0, king.getZ() - p.getZ()).normalize()
+                .scale(Math.min(0.9, 0.3 + 0.1 * (distance - 3)));
         double up = !p.onGround() ? -0.2 : king.getY() > p.getY() + 0.5 ? 0.45 : 0.15;
         push(p, new Vec3(dir.x, up, dir.z));
     }
@@ -308,8 +432,7 @@ final class Abilities {
             if (titles.containsKey(id)) {
                 team = "km_t" + Math.abs(title.text().hashCode() % 1000000);
                 prefix = "[" + title.text() + "] ";
-            } else if (orders.containsKey(id)) { team = "km_order"; prefix = "[Приказ] "; }
-            else if (court.has(id, Role.BODYGUARD)) { team = "km_guard"; prefix = "[Телохранитель] "; }
+            } else if (court.has(id, Role.BODYGUARD)) { team = "km_guard"; prefix = "[Телохранитель] "; }
             else if (court.has(id, Role.JESTER)) { team = "km_jester"; prefix = "[Шут] "; }
             else if (court.has(id, Role.BELL_RINGER)) { team = "km_bell"; prefix = "[Звонарь] "; }
             else if (court.has(id, Role.SERVANT)) { team = "km_servant"; prefix = "[Слуга] "; }
@@ -343,8 +466,6 @@ final class Abilities {
         titles.computeIfPresent(id, (k, t) -> t.text().equals("Преступник") ? null : t);
     }
 
-    boolean recentlyUsed() { return now < nextUse; }
-
     void title(UUID id, String text, int seconds) { titles.put(id, new Title(text, now + seconds * 20)); }
 
     String role(UUID id) {
@@ -354,22 +475,30 @@ final class Abilities {
         if (court.has(id, Role.JESTER)) return "Шут";
         if (court.has(id, Role.SERVANT)) return "Слуга";
         if (court.has(id, Role.BELL_RINGER)) return "Звонарь";
+        if (court.has(id, Role.JUMPER)) return "Прыгун";
         return "Подданный";
     }
 
-    void newPeriod() { confirmedOrders.clear(); }
+    /** Отпускает всех из-под действия предметов: при восстании и смене короля. */
+    void release() {
+        stopRide();
+        pendingMount = null;
+        following.clear();
+        bowDeadlines.clear();
+        bowedForOrder.clear();
+        for (Timed timed : List.copyOf(timedRoles.keySet())) endRole(timed.player(), timed.role());
+        server.getPlayerList().getPlayers().forEach(this::liftAll);
+        cursed.clear();
+        labels();
+    }
 
     /** Смена короля. */
     void reset() {
-        stopRide();
-        pendingMount = null;
+        release();
         court.clear();
-        following.clear();
-        orders.clear();
         hats.clear();
         greeted.clear();
-        bowDeadlines.clear();
-        bowedForOrder.clear();
+        targetCooldowns.clear();
         labels();
     }
 
@@ -378,7 +507,8 @@ final class Abilities {
         if (ride != null && (ride.rider().equals(id) || ride.mount().equals(id))) stopRide();
         court.forget(id);
         following.remove(id);
-        orders.remove(id);
+        liftAll(p);
+        timedRoles.keySet().removeIf(timed -> timed.player().equals(id));
         hats.remove(id);
         greeted.remove(id);
         bowDeadlines.remove(id);

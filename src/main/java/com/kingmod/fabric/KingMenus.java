@@ -34,11 +34,26 @@ final class KingMenus {
                     () -> game.shop().openTreasury(player)));
             buttons.add(new Menus.Button(Items.PAPER, "Назначить поручение", "Выбрать подданного",
                     () -> game.quests().openKingMenu(player)));
+            buttons.add(new Menus.Button(Items.SHIELD, "Телохранитель", "Назначить или снять",
+                    () -> openGuards(player, game)));
             buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Королевские указы",
                     "Запреты на мобов и добычу блоков", () -> game.decrees().open(player)));
             buttons.add(new Menus.Button(Items.COMPASS, "Власть над миром",
                     "Погода, природа, гвардия и события", () -> game.worldAuthority().open(player)));
         }
         Menus.open(player, "Королевское меню", buttons);
+    }
+
+    private static void openGuards(ServerPlayer king, KingGame game) {
+        List<Menus.Button> buttons = new ArrayList<>();
+        for (ServerPlayer p : game.server().getPlayerList().getPlayers()) {
+            if (p == king) continue;
+            buttons.add(new Menus.Button(Items.PLAYER_HEAD, p.getGameProfile().name(), "Назначить или снять",
+                    () -> {
+                        if (game.monarchy().isKing(king.getUUID())) game.abilities().toggleBodyguard(king, p);
+                        king.closeContainer();
+                    }));
+        }
+        Menus.open(king, "Телохранитель", buttons);
     }
 }

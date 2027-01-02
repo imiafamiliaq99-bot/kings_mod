@@ -7,6 +7,7 @@ import java.util.function.Supplier;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -37,7 +38,7 @@ final class SelfTest {
                 KingMod.LOG.error("SELFTEST FAIL exception", e);
                 t = 100000;
             }
-            if (t >= 900) {
+            if (t >= 1200) {
                 done.add(() -> {});
                 KingMod.LOG.info("SELFTEST DONE failures={}", failures);
                 server.halt(false);
@@ -249,7 +250,49 @@ final class SelfTest {
         }
         if (t == 890) {
             game.save();
-            t = 900;
+        }
+        if (t == 900) {
+            b.teleportTo(level, 0.5, 201, 0.5, java.util.Set.of(), 0, 0, false);
+            c.teleportTo(level, 3.5, 201, 0.5, java.util.Set.of(), 0, 0, false);
+        }
+        if (t == 920) {
+            abilities.use(b, c, RoyalItems.BELL);
+            check(c.hasEffect(MobEffects.NAUSEA) && c.hasEffect(MobEffects.DARKNESS)
+                    && c.hasEffect(MobEffects.SLOWNESS), "колокол оглушает");
+        }
+        if (t == 940) abilities.use(b, c, RoyalItems.ROD);
+        if (t == 960) {
+            check(c.distanceTo(b) > 5, "жезл отбрасывает, расстояние " + c.distanceTo(b));
+            check(c.hasEffect(MobEffects.BLINDNESS), "жезл ослепляет");
+            c.teleportTo(level, 3.5, 201, 0.5, java.util.Set.of(), 0, 0, false);
+            abilities.useInAir(b, RoyalItems.HORN);
+            check(game.justice().kneeling(c.getUUID()) && c.isShiftKeyDown(), "рог ставит на колени");
+        }
+        if (t == 990) check(c.distanceTo(b) > 4, "рог отбрасывает, расстояние " + c.distanceTo(b));
+        if (t == 1085) {
+            check(!game.justice().kneeling(c.getUUID()) && !c.isShiftKeyDown(), "после рога можно встать");
+            c.teleportTo(level, 3.5, 201, 0.5, java.util.Set.of(), 90 + 180, 0, false);
+            abilities.use(b, c, RoyalItems.CARROT);
+        }
+        if (t == 1095) {
+            check(c.hasEffect(MobEffects.GLOWING) && Math.abs(net.minecraft.util.Mth.wrapDegrees(c.getYRot() - 90)) < 15,
+                    "морковка поворачивает взгляд на короля, угол " + c.getYRot());
+            abilities.use(b, c, RoyalItems.LEASH);
+            check(abilities.role(c.getUUID()).equals("Слуга") && c.hasEffect(MobEffects.MINING_FATIGUE), "поводок связывает");
+        }
+        if (t == 1110) {
+            abilities.use(b, c, RoyalItems.LEASH);
+            check(!abilities.court().has(c.getUUID(), com.kingmod.core.Court.Role.SERVANT) && !c.hasEffect(MobEffects.MINING_FATIGUE),
+                    "поводок снимается");
+        }
+        if (t == 1125) {
+            b.setShiftKeyDown(true);
+            abilities.use(b, c, RoyalItems.ROD);
+            b.setShiftKeyDown(false);
+            check(abilities.court().has(c.getUUID(), com.kingmod.core.Court.Role.JUMPER), "жезл назначает прыгуна");
+            game.monarchy().crown(c.getUUID());
+            check(!c.hasEffect(MobEffects.GLOWING) && abilities.role(c.getUUID()).equals("Подданный"),
+                    "смена власти снимает эффекты");
         }
     }
 }

@@ -70,10 +70,6 @@ public final class KingMod implements ModInitializer {
                 return InteractionResult.SUCCESS;
             }
             if (!game.monarchy().isKing(king.getUUID())) return InteractionResult.PASS;
-            if (item == RoyalItems.DECREE) {
-                game.quests().openFromDecree(king);
-                return InteractionResult.SUCCESS;
-            }
             if (item != RoyalItems.BELL && item != RoyalItems.HORN) return InteractionResult.PASS;
             game.abilities().useInAir(king, item);
             return InteractionResult.SUCCESS;

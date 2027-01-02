@@ -50,11 +50,6 @@ final class Quests {
         this.board = new QuestBoard(game.economy());
     }
 
-    void openFromDecree(ServerPlayer king) {
-        // Клик по игроку тоже присылает «использование в воздух» — его пропускаем.
-        if (!game.abilities().recentlyUsed()) openKingMenu(king);
-    }
-
     void openKingMenu(ServerPlayer king) {
         List<Menus.Button> buttons = new ArrayList<>();
         for (QuestType type : QuestType.values()) {
