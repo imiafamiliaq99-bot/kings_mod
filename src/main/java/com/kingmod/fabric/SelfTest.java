@@ -275,8 +275,11 @@ final class SelfTest {
             abilities.use(b, c, RoyalItems.CARROT);
         }
         if (t == 1095) {
-            check(c.hasEffect(MobEffects.GLOWING) && Math.abs(net.minecraft.util.Mth.wrapDegrees(c.getYRot() - 90)) < 15,
-                    "морковка поворачивает взгляд на короля, угол " + c.getYRot());
+            // Угол считаем по настоящим позициям: манекены могли чуть сместиться.
+            float toKing = (float) Math.toDegrees(Math.atan2(b.getZ() - c.getZ(), b.getX() - c.getX())) - 90;
+            float off = Math.abs(net.minecraft.util.Mth.wrapDegrees(c.getYRot() - toKing));
+            check(c.hasEffect(MobEffects.GLOWING) && off < 15, "морковка поворачивает взгляд на короля, ошибка "
+                    + off + "°, позиции " + c.position() + " -> " + b.position());
             abilities.use(b, c, RoyalItems.LEASH);
             check(abilities.role(c.getUUID()).equals("Слуга") && c.hasEffect(MobEffects.MINING_FATIGUE), "поводок связывает");
         }
