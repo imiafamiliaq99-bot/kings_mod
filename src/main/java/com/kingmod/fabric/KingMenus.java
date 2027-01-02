@@ -15,6 +15,8 @@ final class KingMenus {
                 () -> game.shop().open(player)));
         buttons.add(new Menus.Button(Items.WRITABLE_BOOK, "Поручения", "Работа и задания",
                 () -> game.quests().openJobs(player)));
+        buttons.add(new Menus.Button(Items.GOLD_NUGGET, "Казино", "Монетка, кости и барабаны на МВ",
+                () -> game.casino().open(player)));
         if (!game.monarchy().isKing(player.getUUID())) {
             buttons.add(new Menus.Button(Items.GOLDEN_SWORD, "Вызвать короля", "Предложить королю испытание за трон",
                     () -> game.challenges().openGames(player)));

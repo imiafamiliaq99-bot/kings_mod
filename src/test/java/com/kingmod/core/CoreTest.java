@@ -81,6 +81,18 @@ public final class CoreTest {
         forced.join(b);
         check(forced.crown(b) && forced.isKing(b) && !forced.crown(UUID.randomUUID()), "назначение короля");
 
+        Economy ce = new Economy();
+        check(Casino.play(ce, a, Casino.Game.COIN, 10, new Random(1)) == null, "без денег не сыграть");
+        ce.grant(a, 100);
+        check(Casino.play(ce, a, Casino.Game.COIN, 51, new Random(1)) == null, "лимит ставки");
+        for (Casino.Game g : Casino.Game.values()) {
+            ce.grant(a, 10_000_000);
+            Random rnd = new Random(7);
+            long back = 0;
+            for (int i = 0; i < 100_000; i++) back += Casino.play(ce, a, g, 10, rnd).payout();
+            check(back < 1_000_000 && back > 750_000, "казино в среднем забирает часть ставки: " + g + " " + back);
+        }
+
         Economy te = new Economy();
         RoyalTasks tasks = new RoyalTasks(te);
         te.stipend(100, 500);

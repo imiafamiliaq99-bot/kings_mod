@@ -43,6 +43,11 @@ public final class ClientCheck implements FabricClientGameTest {
             context.takeScreenshot("04_shop");
             server.runOnServer(s -> s.getPlayerList().getPlayers().get(0).closeContainer());
             context.waitTicks(10);
+            server.runOnServer(s -> KingMod.game().casino().open(s.getPlayerList().getPlayers().get(0)));
+            context.waitTicks(20);
+            context.takeScreenshot("04_casino");
+            server.runOnServer(s -> s.getPlayerList().getPlayers().get(0).closeContainer());
+            context.waitTicks(10);
 
             // Королём становится манекен, и начинается «День наоборот»: «вперёд» должно вести назад.
             server.runOnServer(s -> {

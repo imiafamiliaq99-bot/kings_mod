@@ -44,6 +44,10 @@ public final class Economy {
         return true;
     }
 
+    void settle(UUID player, long bet, long payout) {
+        balances.merge(player, payout - bet, Long::sum);
+    }
+
     public void grant(UUID player, long amount) {
         if (amount > 0) balances.merge(player, amount, Long::sum);
     }
