@@ -10,9 +10,9 @@ import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySpawnReason;
-import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,7 +31,7 @@ final class Justice {
     private final Map<UUID, Integer> assaults = new HashMap<>();
     private final Map<UUID, Integer> bowRequests = new HashMap<>();
     private final Map<UUID, Integer> kneeling = new HashMap<>();
-    private record Disguise(Entity proxy, int until, double oldMaxHealth, float oldHealth) {}
+    private record Disguise(int type, int until, double oldMaxHealth, float oldHealth) {}
     private final Map<UUID, Disguise> disguises = new HashMap<>();
     private static final Identifier SHRINK_ID = Identifier.fromNamespaceAndPath(KingMod.ID, "punishment_shrink");
     private int now;
@@ -88,8 +88,8 @@ final class Justice {
                 Abilities.tell(p, "Вы опозорены на минуту");
             }
             case SHRINK -> shrink(p, 30);
-            case CHICKEN -> disguise(p, EntityTypes.CHICKEN, 30);
-            case ZOMBIE -> disguise(p, EntityTypes.ZOMBIE, 30);
+            case CHICKEN -> disguise(p, 1, 30);
+            case ZOMBIE -> disguise(p, 2, 30);
         }
         Abilities.sound(p, SoundEvents.BELL_BLOCK);
     }
@@ -146,38 +146,39 @@ final class Justice {
 
     private final Map<UUID, Integer> shrunk = new HashMap<>();
 
-    private void disguise(ServerPlayer p, EntityType<? extends Entity> type, int seconds) {
+    private void disguise(ServerPlayer p, int type, int seconds) {
         clearDisguise(p.getUUID(), p);
         restoreShrink(p);
-        Entity proxy = type.create(p.level(), EntitySpawnReason.MOB_SUMMONED);
-        if (proxy == null) {
-            Abilities.tell(p, "Не удалось применить превращение");
-            return;
-        }
-        proxy.setNoGravity(true);
-        proxy.setSilent(true);
-        if (proxy instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(type != EntityTypes.ZOMBIE);
         var maxHealth = p.getAttribute(Attributes.MAX_HEALTH);
         double oldMaxHealth = maxHealth == null ? 20.0 : maxHealth.getBaseValue();
         float oldHealth = p.getHealth();
-        double mobHealth = type == EntityTypes.CHICKEN ? 4.0 : 20.0;
+        double mobHealth = type == 1 ? 4.0 : 20.0;
         if (maxHealth != null) maxHealth.setBaseValue(mobHealth);
         p.setHealth((float) mobHealth);
-        proxy.setPos(p.getX(), p.getY(), p.getZ());
-        proxy.setYRot(p.getYRot());
-        p.level().addFreshEntity(proxy);
-        p.setInvisible(true);
-        disguises.put(p.getUUID(), new Disguise(proxy, now + seconds * 20, oldMaxHealth, oldHealth));
+        disguises.put(p.getUUID(), new Disguise(type, now + seconds * 20, oldMaxHealth, oldHealth));
+        broadcastDisguise(p.getUUID(), type);
         Abilities.tell(p, "Король превратил вас в моба на " + seconds + " секунд");
     }
 
     private void clearDisguise(UUID id, ServerPlayer player) {
         Disguise old = disguises.remove(id);
-        if (old != null) old.proxy().discard();
-        if (player != null) {
-            player.setInvisible(false);
-            restoreHealth(player, old);
+        if (old != null) broadcastDisguise(id, 0);
+        if (player != null) restoreHealth(player, old);
+    }
+
+    private void broadcastDisguise(UUID playerId, int type) {
+        DisguisePayload payload = new DisguisePayload(playerId, type);
+        for (ServerPlayer viewer : game.server().getPlayerList().getPlayers()) {
+            if (net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(viewer, DisguisePayload.TYPE)) {
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(viewer, payload);
+            }
         }
+    }
+
+    void syncTo(ServerPlayer viewer) {
+        if (!net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.canSend(viewer, DisguisePayload.TYPE)) return;
+        disguises.forEach((id, disguise) ->
+                net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.send(viewer, new DisguisePayload(id, disguise.type())));
     }
 
     private void restoreHealth(ServerPlayer player, Disguise disguise) {
@@ -248,27 +249,19 @@ final class Justice {
             var entry = it.next();
             ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
             Disguise disguise = entry.getValue();
-            if (p == null || disguise.until() <= now || !p.isAlive() || !disguise.proxy().isAlive()) {
-                disguise.proxy().discard();
-                if (p != null) {
-                    p.setInvisible(false);
-                    var maxHealth = p.getAttribute(Attributes.MAX_HEALTH);
-                    if (maxHealth != null) maxHealth.setBaseValue(disguise.oldMaxHealth());
-                    if (p.isAlive()) p.setHealth(Math.min(disguise.oldHealth(), p.getMaxHealth()));
-                }
+            if (p == null || disguise.until() <= now || !p.isAlive()) {
+                if (p != null) restoreHealth(p, disguise);
+                broadcastDisguise(entry.getKey(), 0);
                 it.remove();
-            } else {
-                disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
-                disguise.proxy().setYRot(p.getYRot());
-                if (disguise.proxy().getType() == EntityTypes.ZOMBIE) {
-                    // Переносим горение только тогда, когда сам зомби действительно горит.
-                    // Ванильная логика зомби учитывает ночь, дождь и блоки над головой.
-                    if (!disguise.proxy().isOnFire()) {
-                        p.setRemainingFireTicks(0);
-                    } else {
-                        p.setRemainingFireTicks(disguise.proxy().getRemainingFireTicks());
-                    }
-                }
+            } else if (disguise.type() == 2) {
+                var pos = p.blockPosition();
+                boolean inSun = (p.level().getDayTime() % 24000L) < 12300L
+                        && !p.level().isRainingAt(pos)
+                        && p.level().canSeeSky(pos)
+                        && p.level().getBrightness(LightLayer.SKY, pos) > 7
+                        && p.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
+                if (inSun) p.setRemainingFireTicks(Math.max(p.getRemainingFireTicks(), 8 * 20));
+                else p.setRemainingFireTicks(0);
             }
         }
         cells.values().removeIf(c -> c.until() <= now);
