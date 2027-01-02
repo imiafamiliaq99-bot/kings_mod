@@ -40,6 +40,8 @@ final class KingGame {
     private final RoyalDecrees decrees;
     private final WorldAuthority worldAuthority;
     private final KingChallenges challenges;
+    private final Betting betting;
+    private final Uprising uprising;
     private Human human;
     private int ticks;
     private long period, stipendPeriod;
@@ -69,6 +71,8 @@ final class KingGame {
         this.decrees = new RoyalDecrees(this, data);
         this.worldAuthority = new WorldAuthority(this);
         this.challenges = new KingChallenges(this);
+        this.betting = new Betting(this);
+        this.uprising = new Uprising(this);
     }
 
     Abilities abilities() { return abilities; }
@@ -103,6 +107,8 @@ final class KingGame {
     RoyalDecrees decrees() { return decrees; }
     WorldAuthority worldAuthority() { return worldAuthority; }
     KingChallenges challenges() { return challenges; }
+    Betting betting() { return betting; }
+    Uprising uprising() { return uprising; }
 
     ServerPlayer king() {
         return monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
@@ -182,6 +188,7 @@ final class KingGame {
         challenges.onDisconnect(player);
         abilities.forget(player);
         justice.forget(player);
+        uprising.forget(player.getUUID());
         RoyalItems.enforce(player, false, null);
         monarchy.leave(player.getUUID());
         save();
@@ -205,6 +212,8 @@ final class KingGame {
         decrees.tick();
         worldAuthority.tick();
         challenges.tick();
+        betting.tick();
+        uprising.tick();
         if (human != null && !human.isAlive()) removeHuman();
         ticks++;
         if (ticks % 20 == 0) showStatus();
@@ -219,7 +228,8 @@ final class KingGame {
             String role = monarchy.isKing(id) ? "Король" : abilities.role(id);
             String quest = (quests.status(id) + custom.status(id)).replaceFirst("^ \\| ", "");
             ServerPlayNetworking.send(p, new HudPayload(king, monarchy.secondsLeft(), config.reignSeconds(),
-                    economy.balance(id), role, quest, events.title(), events.secondsLeft(), events.reversed(id), justice.kneeling(id)));
+                    economy.balance(id), role, quest, uprising.active() ? "ВОССТАНИЕ" : events.title(),
+                    uprising.active() ? uprising.secondsLeft() : events.secondsLeft(), events.reversed(id), justice.kneeling(id)));
         }
     }
 
@@ -230,6 +240,8 @@ final class KingGame {
 
     private void onKingChanged(UUID previous, UUID current) {
         if (abilities != null) abilities.reset();
+        if (challenges != null) challenges.onKingChanged(current);
+        if (uprising != null) uprising.onKingChanged();
         if (justice != null) justice.amnesty();
         if (previous != null) {
             ServerPlayer old = server.getPlayerList().getPlayer(previous);
@@ -252,6 +264,9 @@ final class KingGame {
         data.setProperty("treasury", Long.toString(economy.treasury() + custom.reserved()));
         data.setProperty("reignId", Long.toString(monarchy.reignId()));
         data.setProperty("stipendPeriod", Long.toString(stipendPeriod));
+        // Незакрытые ставки после перезапуска возвращаются игрокам.
+        betting.stakes().forEach((id, amount) ->
+                data.setProperty("balance." + id, Long.toString(economy.balance(id) + amount)));
         decrees.save(data);
         try {
             EconomyStore.save(dataFile, data);

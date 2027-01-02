@@ -48,6 +48,13 @@ public final class Economy {
         balances.merge(player, payout - bet, Long::sum);
     }
 
+    /** Снимает монеты целиком или не снимает ничего. */
+    boolean take(UUID player, long amount) {
+        if (amount <= 0 || balance(player) < amount) return false;
+        balances.merge(player, -amount, Long::sum);
+        return true;
+    }
+
     public void grant(UUID player, long amount) {
         if (amount > 0) balances.merge(player, amount, Long::sum);
     }

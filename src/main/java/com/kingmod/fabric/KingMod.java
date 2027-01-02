@@ -110,13 +110,17 @@ public final class KingMod implements ModInitializer {
 
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (game != null && entity instanceof ServerPlayer victim && source.getEntity() instanceof ServerPlayer attacker
-                    && attacker != victim && game.monarchy().isKing(victim.getUUID())) {
+                    && attacker != victim && game.monarchy().isKing(victim.getUUID()) && !game.uprising().active()) {
                 game.justice().assault(attacker);
             }
             return !isProtected(entity, source);
         });
         ServerLivingEntityEvents.ALLOW_DEATH.register((entity, source, amount) ->
                 !isProtected(entity, source) && (game == null || game.decrees().allowDeath(entity, source)));
+
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> {
+            if (game != null && entity instanceof ServerPlayer victim) game.uprising().onDeath(victim, source);
+        });
 
         PlayerBlockBreakEvents.BEFORE.register((level, player, pos, state, blockEntity) ->
                 game == null || !(player instanceof ServerPlayer serverPlayer)
@@ -140,6 +144,7 @@ public final class KingMod implements ModInitializer {
     private boolean isProtected(LivingEntity entity, DamageSource source) {
         return game != null && entity instanceof ServerPlayer player
                 && game.monarchy().isKing(player.getUUID())
+                && !game.uprising().active()
                 && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY);
     }
 }

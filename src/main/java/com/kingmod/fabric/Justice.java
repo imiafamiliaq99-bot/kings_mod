@@ -72,6 +72,10 @@ final class Justice {
 
     void punish(ServerPlayer king, ServerPlayer p, Kind kind) {
         if (king == p || !game.monarchy().isKing(king.getUUID())) return;
+        if (game.uprising().active()) {
+            Abilities.tell(king, "Во время восстания суд не работает");
+            return;
+        }
         if (now < sentenced.getOrDefault(p.getUUID(), 0)) {
             Abilities.tell(king, "Этого подданного наказывали меньше 30 секунд назад");
             return;
@@ -98,6 +102,10 @@ final class Justice {
     }
 
     void demandBow(ServerPlayer king, ServerPlayer target) {
+        if (game.uprising().active()) {
+            Abilities.tell(king, "Бунтовщики не кланяются");
+            return;
+        }
         if (!game.monarchy().isKing(king.getUUID()) || king == target) {
             Abilities.tell(king, "Требовать поклон может только король у другого игрока.");
             return;

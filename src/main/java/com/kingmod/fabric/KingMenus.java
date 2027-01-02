@@ -17,7 +17,13 @@ final class KingMenus {
                 () -> game.quests().openJobs(player)));
         buttons.add(new Menus.Button(Items.GOLD_NUGGET, "Казино", "Монетка, кости и барабаны на МВ",
                 () -> game.casino().open(player)));
+        buttons.add(new Menus.Button(Items.GOLD_INGOT, "Ставки", "На идущее испытание за трон",
+                () -> game.betting().openMenu(player)));
         if (!game.monarchy().isKing(player.getUUID())) {
+            buttons.add(new Menus.Button(Items.TORCH, "Восстание", "Проголосовать против короля", () -> {
+                game.uprising().vote(player);
+                player.closeContainer();
+            }));
             buttons.add(new Menus.Button(Items.GOLDEN_SWORD, "Вызвать короля", "Предложить королю испытание за трон",
                     () -> game.challenges().openGames(player)));
         }

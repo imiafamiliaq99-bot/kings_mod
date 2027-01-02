@@ -44,6 +44,7 @@ final class KingChallenges {
         if(game.monarchy().isKing(challenger.getUUID())) { Abilities.tell(challenger,"Король не может вызвать самого себя."); return; }
         ServerPlayer king=game.king();
         if(king==null) { Abilities.tell(challenger,"Сейчас на троне никого нет."); return; }
+        if(game.uprising().active()) { Abilities.tell(challenger,"Во время восстания вызовы не принимаются."); return; }
         if(pending!=null||active!=null) { Abilities.tell(challenger,"Уже существует вызов короля. Дождитесь его завершения."); return; }
         List<Menus.Button> buttons=new ArrayList<>();
         for(Game type:Game.values()) buttons.add(new Menus.Button(type.icon,type.title,type.instructions,()->challenge(challenger,type)));
@@ -55,7 +56,7 @@ final class KingChallenges {
         ServerPlayer king=game.king();
         if(king==null||!game.monarchy().isKing(king.getUUID())) { Abilities.tell(challenger,"Король уже сменился. Попробуйте снова."); return; }
         if(pending!=null||active!=null) { Abilities.tell(challenger,"Другой вызов уже рассматривается."); return; }
-        if(challenger.getUUID().equals(king.getUUID())) return;
+        if(challenger.getUUID().equals(king.getUUID())||game.uprising().active()) return;
         pending=new Pending(challenger.getUUID(),king.getUUID(),type,game.server().overworld().getGameTime()+1200);
         Abilities.tell(challenger,"Вызов отправлен королю: "+type.title+". Ожидайте ответа.");
         Abilities.tell(king,challenger.getGameProfile().name()+" вызывает вас на испытание: "+type.title+".");
@@ -68,10 +69,12 @@ final class KingChallenges {
         if(pending==null||!pending.king().equals(king.getUUID())||!game.monarchy().isKing(king.getUUID())) {
             Abilities.tell(king,"Этот вызов уже недействителен."); return;
         }
+        if(game.uprising().active()) return;
         ServerPlayer challenger=game.server().getPlayerList().getPlayer(pending.challenger());
         if(challenger==null) { pending=null; return; }
         active=new Active(pending.challenger(),pending.king(),pending.game(),game.server().overworld().getGameTime());
         pending=null;
+        game.betting().open(active.challenger,active.king);
         broadcast("Король принял вызов "+challenger.getGameProfile().name()+"! Испытание: "+active.game.title+".");
         broadcast("Управление: /king match status. "+active.game.instructions);
         if(active.game==Game.QUIZ) broadcast(active.session.status(game.server().overworld().getGameTime()));
@@ -118,6 +121,8 @@ final class KingChallenges {
     }
     private void settle(ChallengeGames.Result result) {
         Active match=active; active=null;
+        game.betting().close(result==ChallengeGames.Result.KING ? Boolean.TRUE
+                : result==ChallengeGames.Result.CHALLENGER ? Boolean.FALSE : null);
         if(result==ChallengeGames.Result.KING) {
             game.economy().stipend(100,Long.MAX_VALUE);
             broadcast("Король победил в испытании и получает 100 МВ в казну. Трон сохранён.");
@@ -140,6 +145,8 @@ final class KingChallenges {
         }
         if(active==null||(!active.king.equals(id)&&!active.challenger.equals(id)))return;
         Active match=active; active=null;
+        // Выход участника ставки не решает: иначе исход можно подстроить.
+        game.betting().close(null);
         if(id.equals(match.challenger)) {
             game.economy().stipend(100,Long.MAX_VALUE);
             broadcast("Претендент покинул сервер во время игры. Король побеждает и получает 100 МВ в казну.");
@@ -149,6 +156,21 @@ final class KingChallenges {
                 broadcast("Король покинул сервер во время игры. Претендент автоматически получает корону!");
         }
         game.save();
+    }
+
+    /** Прерывает вызов и партию без победителя. */
+    void cancel(String reason) {
+        if(pending==null&&active==null)return;
+        pending=null;
+        active=null;
+        game.betting().close(null);
+        broadcast(reason);
+    }
+
+    /** Партия с уже свергнутым королём теряет смысл. */
+    void onKingChanged(UUID current) {
+        if(active!=null&&!active.king.equals(current)) cancel("Король сменился: испытание отменено.");
+        else if(pending!=null&&!pending.king().equals(current)) cancel("Король сменился: вызов отменён.");
     }
 
     void tick() {

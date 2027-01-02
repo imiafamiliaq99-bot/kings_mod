@@ -128,6 +128,21 @@ public final class CoreTest {
         check(PayPeriod.of(599_999, 10) == 0 && PayPeriod.of(600_000, 10) == 1, "период 10 минут");
         check(KingConfig.defaults().payPeriodMinutes() == 10, "период по умолчанию");
 
+        Economy be = new Economy();
+        UUID c = UUID.randomUUID();
+        be.grant(a, 100);
+        be.grant(b, 100);
+        be.grant(c, 100);
+        BetPool pool = new BetPool(be);
+        check(!pool.place(a, true, 4) && !pool.place(a, true, 51), "границы ставки");
+        check(pool.place(a, true, 10) && !pool.place(a, false, 10) && be.balance(a) == 90, "одна ставка");
+        pool.place(b, true, 30);
+        pool.place(c, false, 20);
+        pool.settle(true);
+        check(be.balance(a) == 105 && be.balance(b) == 115 && be.balance(c) == 80, "выигрыш за счёт проигравших");
+        pool.place(a, true, 10);
+        check(pool.settle(false).isEmpty() && be.balance(a) == 105, "без выигравших — возврат");
+
         System.out.println("OK: " + checks + " проверок пройдено");
     }
 }

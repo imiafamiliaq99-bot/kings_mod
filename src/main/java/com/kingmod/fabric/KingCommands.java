@@ -33,6 +33,16 @@ final class KingCommands {
                     if (game.monarchy().isKing(p.getUUID())) game.quests().openKingMenu(p);
                     else Abilities.tell(p, "Поручения назначает только король");
                 }))
+                .then(player("revolt", games, (game, p) -> game.uprising().vote(p)))
+                .then(Commands.literal("bet")
+                        .then(Commands.argument("side", StringArgumentType.word())
+                                .suggests((c, b) -> { b.suggest("king"); b.suggest("challenger"); return b.buildFuture(); })
+                                .then(Commands.argument("amount", IntegerArgumentType.integer(5, 50)).executes(c -> {
+                                    games.get().betting().place(c.getSource().getPlayerOrException(),
+                                            StringArgumentType.getString(c, "side"),
+                                            IntegerArgumentType.getInteger(c, "amount"));
+                                    return 1;
+                                }))))
                 .then(player("casino", games, (game, p) -> game.casino().open(p)))
                 .then(player("judge", games, (game, p) -> game.justice().open(p)))
                 .then(player("challenge", games, (game, p) -> game.challenges().openGames(p)))
@@ -185,6 +195,7 @@ final class KingCommands {
                             games.get().spawnHuman(p.level(), p.getX() + 2, p.getY(), p.getZ());
                             return 1;
                         })
+                        .then(human("revolt", games, (game, h) -> game.uprising().vote(h)))
                         .then(human("remove", games, (game, h) -> game.removeHuman()))
                         .then(human("bow", games, (game, h) -> h.bow()))
                         .then(human("king", games, (game, h) -> game.monarchy().crown(h.getUUID())))

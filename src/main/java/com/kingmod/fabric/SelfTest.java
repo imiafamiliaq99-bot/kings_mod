@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.Blocks;
 /** Проверка механик на настоящем сервере с двумя манекенами. Включается переменной KINGMOD_SELFTEST. */
 final class SelfTest {
     private static int t, failures;
-    private static Human a, b;
+    private static Human a, b, c;
     private static float health;
 
     private SelfTest() {}
@@ -217,6 +217,37 @@ final class SelfTest {
             check(quiz.status(now).contains("Вопрос:"), "викторина выдаёт вопрос");
             check(quiz.tick(now + 401).contains("Следующий вопрос"), "викторина обновляет вопрос по таймеру");
 
+        }
+        if (t == 830) {
+            c = Human.spawn(game.server(), level, "Tretiy", -2.5, 201, 0.5);
+        }
+        if (t == 840) {
+            a = game.human();
+            game.monarchy().crown(a.getUUID());
+            economy.grant(b.getUUID(), 100);
+            economy.grant(c.getUUID(), 100);
+            long before = economy.balance(c.getUUID());
+            game.betting().open(a.getUUID(), b.getUUID());
+            check(!game.betting().place(a, "king", 10), "участник не ставит");
+            check(game.betting().place(c, "king", 10) && economy.balance(c.getUUID()) == before - 10, "ставка принята");
+            game.betting().close(null);
+            check(economy.balance(c.getUUID()) == before, "отмена возвращает ставку");
+
+            float healthBefore = a.getHealth();
+            a.hurtServer(level, a.damageSources().generic(), 2);
+            check(a.getHealth() == healthBefore, "до восстания король неуязвим");
+            game.uprising().vote(b);
+            check(!game.uprising().active(), "одного голоса из двух мало");
+            game.uprising().vote(c);
+            check(game.uprising().active(), "большинство поднимает восстание");
+        }
+        if (t == 870) {
+            a.hurtServer(level, b.damageSources().playerAttack(b), 1000);
+            check(!a.isAlive(), "во время восстания король смертен");
+            check(game.monarchy().isKing(b.getUUID()), "убийца получает корону");
+            check(!game.uprising().active(), "восстание окончено");
+        }
+        if (t == 890) {
             game.save();
             t = 900;
         }
