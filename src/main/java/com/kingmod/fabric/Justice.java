@@ -262,7 +262,8 @@ final class Justice {
                 disguise.proxy().setYRot(p.getYRot());
                 if (disguise.proxy().getType() == EntityTypes.ZOMBIE) {
                     // Зомби горит только под открытым небом днём, без дождя и грозы.
-                    boolean exposedToSun = p.level().isDay()
+                    long timeOfDay = Math.floorMod(p.level().getDayTime(), 24000L);
+                    boolean exposedToSun = timeOfDay < 12000L
                             && !p.level().isRaining()
                             && !p.level().isThundering()
                             && p.level().canSeeSky(p.blockPosition());
