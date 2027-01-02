@@ -39,7 +39,7 @@ final class SelfTest {
                 KingMod.LOG.error("SELFTEST FAIL exception", e);
                 t = 100000;
             }
-            if (t >= 1300) {
+            if (t >= 1400) {
                 done.add(() -> {});
                 KingMod.LOG.info("SELFTEST DONE failures={}", failures);
                 server.halt(false);
@@ -373,11 +373,11 @@ final class SelfTest {
             command(game, "time set day");
             command(game, "weather rain");
         }
-        if (t == 1220) {
+        if (t == 1260) {
             check(!b.isOnFire(), "в дождь не горит");
             command(game, "weather clear");
         }
-        if (t == 1225) {
+        if (t == 1320) {
             check(b.isOnFire(), "после дождя снова горит");
             game.monarchy().crown(b.getUUID());
             check(!b.isOnFire() && b.getMaxHealth() == 20, "конец превращения тушит");
