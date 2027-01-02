@@ -50,8 +50,6 @@ abstract class DisguiseRenderMixin {
         mobModelSource.setYRot(player.getYRot());
         mobModelSource.setXRot(player.getXRot());
         if (mobModelSource instanceof LivingEntity mobLiving) {
-            mobLiving.setYBodyRot(player.getYRot());
-            mobLiving.setYHeadRot(player.getYRot());
         }
 
         EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
