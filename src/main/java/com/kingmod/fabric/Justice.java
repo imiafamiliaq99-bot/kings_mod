@@ -21,7 +21,7 @@ import net.minecraft.world.item.Items;
 
 /** Наказания. Они коротки, не убивают, не отнимают вещи и снимаются при смене короля. */
 final class Justice {
-    enum Kind { FINE, JAIL, SHAME, SHRINK, CHICKEN, COW }
+    enum Kind { JAIL, SHAME, SHRINK, CHICKEN, ZOMBIE }
 
     private record Cell(ServerLevel level, double x, double y, double z, int until) {}
 
@@ -31,7 +31,7 @@ final class Justice {
     private final Map<UUID, Integer> assaults = new HashMap<>();
     private final Map<UUID, Integer> bowRequests = new HashMap<>();
     private final Map<UUID, Integer> kneeling = new HashMap<>();
-    private record Disguise(Entity proxy, int until) {}
+    private record Disguise(Entity proxy, int until, double oldMaxHealth, float oldHealth) {}
     private final Map<UUID, Disguise> disguises = new HashMap<>();
     private static final Identifier SHRINK_ID = Identifier.fromNamespaceAndPath(KingMod.ID, "punishment_shrink");
     private int now;
@@ -54,12 +54,11 @@ final class Justice {
 
     private void openVerdict(ServerPlayer king, ServerPlayer p) {
         Menus.open(king, "Приговор: " + p.getGameProfile().name(), List.of(
-                verdict(king, p, Kind.FINE, Items.GOLD_NUGGET, "Штраф", "До 20 МВ в казну"),
                 verdict(king, p, Kind.JAIL, Items.IRON_BARS, "Темница", "20 секунд на месте"),
                 verdict(king, p, Kind.SHAME, Items.BUCKET, "Позор", "Ведро и метка «Преступник» на минуту"),
                 verdict(king, p, Kind.SHRINK, Items.SLIME_BALL, "Уменьшить", "Миниатюрный размер на 30 секунд"),
                 verdict(king, p, Kind.CHICKEN, Items.CHICKEN, "Превратить в курицу", "Облик курицы на 30 секунд"),
-                verdict(king, p, Kind.COW, Items.COW_SPAWN_EGG, "Превратить в корову", "Облик коровы на 30 секунд")));
+                verdict(king, p, Kind.ZOMBIE, Items.ZOMBIE_HEAD, "Превратить в зомби", "Здоровье зомби и горение на солнце, 30 секунд")));
     }
 
     private Menus.Button verdict(ServerPlayer king, ServerPlayer p, Kind kind, net.minecraft.world.item.Item icon,
@@ -82,12 +81,14 @@ final class Justice {
         }
         sentenced.put(p.getUUID(), now + 30 * 20);
         switch (kind) {
-            case FINE -> Abilities.tell(p, "Штраф: " + game.economy().fine(p.getUUID(), 20) + " МВ");
             case JAIL -> jail(p, 20);
             case SHAME -> {
                 game.abilities().shame(p.getUUID(), 60);
                 Abilities.tell(p, "Вы опозорены на минуту");
             }
+            case SHRINK -> shrink(p, 30);
+            case CHICKEN -> disguise(p, EntityTypes.CHICKEN, 30);
+            case ZOMBIE -> disguise(p, EntityTypes.ZOMBIE, 30);
         }
         Abilities.sound(p, SoundEvents.BELL_BLOCK);
     }
@@ -137,7 +138,8 @@ final class Justice {
         attribute.removeModifier(SHRINK_ID);
         attribute.addTransientModifier(new AttributeModifier(SHRINK_ID, -0.5,
                 AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
-        disguises.remove(p.getUUID());
+        clearDisguise(p.getUUID(), p);
+        restoreShrink(p);
         shrunk.put(p.getUUID(), now + seconds * 20);
         Abilities.tell(p, "Король уменьшил вас на " + seconds + " секунд");
     }
@@ -153,19 +155,41 @@ final class Justice {
         }
         proxy.setNoGravity(true);
         proxy.setSilent(true);
-        if (proxy instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(true);
+        if (proxy instanceof net.minecraft.world.entity.Mob mob) mob.setNoAi(type != EntityTypes.ZOMBIE);
+        var maxHealth = p.getAttribute(Attributes.MAX_HEALTH);
+        double oldMaxHealth = maxHealth == null ? 20.0 : maxHealth.getBaseValue();
+        float oldHealth = p.getHealth();
+        double mobHealth = type == EntityTypes.CHICKEN ? 4.0 : 20.0;
+        if (maxHealth != null) maxHealth.setBaseValue(mobHealth);
+        p.setHealth((float) mobHealth);
         proxy.setPos(p.getX(), p.getY(), p.getZ());
         proxy.setYRot(p.getYRot());
         p.level().addFreshEntity(proxy);
         p.setInvisible(true);
-        disguises.put(p.getUUID(), new Disguise(proxy, now + seconds * 20));
+        disguises.put(p.getUUID(), new Disguise(proxy, now + seconds * 20, oldMaxHealth, oldHealth));
         Abilities.tell(p, "Король превратил вас в моба на " + seconds + " секунд");
     }
 
     private void clearDisguise(UUID id, ServerPlayer player) {
         Disguise old = disguises.remove(id);
         if (old != null) old.proxy().discard();
-        if (player != null) player.setInvisible(false);
+        if (player != null) {
+            player.setInvisible(false);
+            restoreHealth(player, old);
+        }
+    }
+
+    private void restoreHealth(ServerPlayer player, Disguise disguise) {
+        if (disguise == null) return;
+        var attribute = player.getAttribute(Attributes.MAX_HEALTH);
+        if (attribute != null) attribute.setBaseValue(disguise.oldMaxHealth());
+        player.setHealth(Math.min(disguise.oldHealth(), player.getMaxHealth()));
+    }
+
+    private void restoreShrink(ServerPlayer player) {
+        var attribute = player.getAttribute(Attributes.SCALE);
+        if (attribute != null) attribute.removeModifier(SHRINK_ID);
+        shrunk.remove(player.getUUID());
     }
 
     /** Удар по королю: штраф и позор, не чаще раза в минуту. */
@@ -213,7 +237,7 @@ final class Justice {
             ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
             if (p != null) {
                 var attribute = p.getAttribute(Attributes.SCALE);
-                if (attribute != null) attribute.removeModifier(SHRINK_ID);
+                restoreShrink(p);
                 Abilities.tell(p, "Ваш обычный размер восстановлен");
             }
             return true;
@@ -230,6 +254,7 @@ final class Justice {
             } else {
                 disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
                 disguise.proxy().setYRot(p.getYRot());
+                if (disguise.proxy().isOnFire() && !p.isOnFire()) p.setSecondsOnFire(8);
             }
         }
         cells.values().removeIf(c -> c.until() <= now);
@@ -248,9 +273,7 @@ final class Justice {
         sentenced.remove(id);
         bowRequests.remove(id);
         kneeling.remove(id);
-        shrunk.remove(id);
-        var attribute = p.getAttribute(Attributes.SCALE);
-        if (attribute != null) attribute.removeModifier(SHRINK_ID);
+        restoreShrink(p);
         clearDisguise(id, p);
     }
 
@@ -259,6 +282,10 @@ final class Justice {
         sentenced.clear();
         bowRequests.clear();
         kneeling.clear();
-        game.server().getPlayerList().getPlayers().forEach(p -> game.abilities().pardon(p.getUUID()));
+        for (ServerPlayer p : game.server().getPlayerList().getPlayers()) {
+            restoreShrink(p);
+            clearDisguise(p.getUUID(), p);
+            game.abilities().pardon(p.getUUID());
+        }
     }
 }
