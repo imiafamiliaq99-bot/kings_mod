@@ -8,6 +8,10 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import com.kingmod.fabric.DisguisePayload;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -15,6 +19,9 @@ import net.minecraft.resources.Identifier;
 
 public final class KingModClient implements ClientModInitializer {
     private static HudPayload state;
+    private static final Map<UUID, Integer> DISGUISES = new ConcurrentHashMap<>();
+
+    public static int disguiseType(UUID playerId) { return DISGUISES.getOrDefault(playerId, 0); }
 
     public static boolean reversed() {
         return state != null && state.reversed();
@@ -27,7 +34,11 @@ public final class KingModClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         ClientPlayNetworking.registerGlobalReceiver(HudPayload.TYPE, (payload, context) -> state = payload);
-        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { state = null; });
+        ClientPlayNetworking.registerGlobalReceiver(DisguisePayload.TYPE, (payload, context) -> {
+            if (payload.disguiseType() == 0) DISGUISES.remove(payload.playerId());
+            else DISGUISES.put(payload.playerId(), payload.disguiseType());
+        });
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { state = null; DISGUISES.clear(); });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (CHALLENGE_KEY.consumeClick()) {
                 if (client.player != null && client.level != null
