@@ -9,8 +9,9 @@ import java.util.Iterator;
 import java.util.UUID;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.resources.Identifier;
-import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.level.LightLayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.server.level.ServerPlayer;
@@ -31,6 +32,7 @@ final class Justice {
     private final Map<UUID, Integer> kneeling = new HashMap<>();
     private record Disguise(int type, int until, double oldMaxHealth, float oldHealth) {}
     private final Map<UUID, Disguise> disguises = new HashMap<>();
+    private final java.util.Set<UUID> sunburning = new java.util.HashSet<>();
     private static final Identifier SHRINK_ID = Identifier.fromNamespaceAndPath(KingMod.ID, "punishment_shrink");
     private int now;
 
@@ -158,10 +160,29 @@ final class Justice {
         Abilities.tell(p, "Король превратил вас в моба на " + seconds + " секунд");
     }
 
+    /** Солнце жжёт только днём, без дождя и когда над головой нет ни одного блока. Шлем не спасает. */
+    private static boolean inSunlight(ServerPlayer p) {
+        var level = p.level();
+        return level.dimension() == Level.OVERWORLD
+                && level.getOverworldClockTime() % 24000L < 12300L
+                && !level.isRaining()
+                && !p.isInWater()
+                && level.getHeight(Heightmap.Types.WORLD_SURFACE, p.getBlockX(), p.getBlockZ())
+                        <= Mth.floor(p.getBoundingBox().maxY) + 1;
+    }
+
+    /** Гасит только тот огонь, что зажгло солнце: лаву и костры не трогаем каждый тик. */
+    private void stopSunburn(ServerPlayer p) {
+        if (sunburning.remove(p.getUUID())) p.setRemainingFireTicks(0);
+    }
+
     private void clearDisguise(UUID id, ServerPlayer player) {
         Disguise old = disguises.remove(id);
         if (old != null) broadcastDisguise(id, 0);
-        if (player != null) restoreHealth(player, old);
+        if (player != null) {
+            stopSunburn(player);
+            restoreHealth(player, old);
+        }
     }
 
     private void broadcastDisguise(UUID playerId, int type) {
@@ -248,18 +269,19 @@ final class Justice {
             ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
             Disguise disguise = entry.getValue();
             if (p == null || disguise.until() <= now || !p.isAlive()) {
-                if (p != null) restoreHealth(p, disguise);
+                if (p != null) {
+                    stopSunburn(p);
+                    restoreHealth(p, disguise);
+                }
                 broadcastDisguise(entry.getKey(), 0);
                 it.remove();
             } else if (disguise.type() == 2) {
-                var pos = p.blockPosition();
-                boolean inSun = (p.level().getOverworldClockTime() % 24000L) < 12300L
-                        && !p.level().isRainingAt(pos)
-                        && p.level().canSeeSky(pos)
-                        && p.level().getBrightness(LightLayer.SKY, pos) > 7
-                        && p.getItemBySlot(EquipmentSlot.HEAD).isEmpty();
-                if (inSun) p.setRemainingFireTicks(Math.max(p.getRemainingFireTicks(), 8 * 20));
-                else p.setRemainingFireTicks(0);
+                if (inSunlight(p)) {
+                    sunburning.add(p.getUUID());
+                    p.setRemainingFireTicks(Math.max(p.getRemainingFireTicks(), 8 * 20));
+                } else {
+                    stopSunburn(p);
+                }
             }
         }
         cells.values().removeIf(c -> c.until() <= now);

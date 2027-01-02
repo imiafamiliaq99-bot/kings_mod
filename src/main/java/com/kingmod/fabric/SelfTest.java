@@ -39,7 +39,7 @@ final class SelfTest {
                 KingMod.LOG.error("SELFTEST FAIL exception", e);
                 t = 100000;
             }
-            if (t >= 1200) {
+            if (t >= 1300) {
                 done.add(() -> {});
                 KingMod.LOG.info("SELFTEST DONE failures={}", failures);
                 server.halt(false);
@@ -347,5 +347,44 @@ final class SelfTest {
             check(!c.hasEffect(MobEffects.GLOWING) && abilities.role(c.getUUID()).equals("Подданный"),
                     "смена власти снимает эффекты");
         }
+
+        // Зомби на солнце: b — подданный, король c. Шлем нарочно надет.
+        if (t == 1140) {
+            command(game, "time set day");
+            command(game, "weather clear");
+            b.teleportTo(level, 0.5, 201, 0.5, java.util.Set.of(), 0, 0, false);
+            b.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+            game.justice().punish(c, b, Justice.Kind.ZOMBIE);
+        }
+        if (t == 1170) check(b.isOnFire() && b.getHealth() < 20, "зомби горит на солнце, здоровье " + b.getHealth());
+        if (t == 1171) level.setBlockAndUpdate(b.blockPosition().above(3), Blocks.GLASS.defaultBlockState());
+        if (t == 1180) {
+            check(!b.isOnFire(), "под блоком (даже стеклом) не горит");
+            health = b.getHealth();
+        }
+        if (t == 1205) check(b.getHealth() >= health, "под блоком здоровье не убывает");
+        if (t == 1206) level.setBlockAndUpdate(b.blockPosition().above(3), Blocks.AIR.defaultBlockState());
+        if (t == 1210) {
+            check(b.isOnFire(), "вышел из-под блока — снова горит");
+            command(game, "time set night");
+        }
+        if (t == 1215) {
+            check(!b.isOnFire(), "ночью не горит");
+            command(game, "time set day");
+            command(game, "weather rain");
+        }
+        if (t == 1220) {
+            check(!b.isOnFire(), "в дождь не горит");
+            command(game, "weather clear");
+        }
+        if (t == 1225) {
+            check(b.isOnFire(), "после дождя снова горит");
+            game.monarchy().crown(b.getUUID());
+            check(!b.isOnFire() && b.getMaxHealth() == 20, "конец превращения тушит");
+        }
+    }
+
+    private static void command(KingGame game, String text) {
+        game.server().getCommands().performPrefixedCommand(game.server().createCommandSourceStack(), text);
     }
 }

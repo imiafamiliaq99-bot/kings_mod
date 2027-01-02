@@ -49,6 +49,15 @@ public final class ClientCheck implements FabricClientGameTest {
             server.runOnServer(s -> s.getPlayerList().getPlayers().get(0).closeContainer());
             context.waitTicks(10);
 
+            server.runOnServer(s -> {
+                KingGame game = KingMod.game();
+                game.justice().punish(s.getPlayerList().getPlayers().get(0), game.human(), Justice.Kind.ZOMBIE);
+            });
+            context.waitTicks(30);
+            context.takeScreenshot("07_zombie_in_sun");
+            boolean burning = server.computeOnServer(s -> KingMod.game().human().isOnFire());
+            if (!burning) throw new AssertionError("Зомби не горит на солнце");
+
             // Королём становится манекен, и начинается «День наоборот»: «вперёд» должно вести назад.
             server.runOnServer(s -> {
                 KingGame game = KingMod.game();
