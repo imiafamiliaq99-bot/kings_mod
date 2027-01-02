@@ -21,7 +21,7 @@ import net.minecraft.world.item.Items;
 
 /** Наказания. Они коротки, не убивают, не отнимают вещи и снимаются при смене короля. */
 final class Justice {
-    enum Kind { JAIL, SHAME, SHRINK, CHICKEN, ZOMBIE }
+    enum Kind { FINE, JAIL, SHAME, SHRINK, CHICKEN, ZOMBIE }
 
     private record Cell(ServerLevel level, double x, double y, double z, int until) {}
 
@@ -56,9 +56,9 @@ final class Justice {
         Menus.open(king, "Приговор: " + p.getGameProfile().name(), List.of(
                 verdict(king, p, Kind.JAIL, Items.IRON_BARS, "Темница", "20 секунд на месте"),
                 verdict(king, p, Kind.SHAME, Items.BUCKET, "Позор", "Ведро и метка «Преступник» на минуту"),
-                verdict(king, p, Kind.SHRINK, Items.SLIME_BALL, "Уменьшить", "Миниатюрный размер на 30 секунд"),
-                verdict(king, p, Kind.CHICKEN, Items.CHICKEN, "Превратить в курицу", "Облик курицы на 30 секунд"),
-                verdict(king, p, Kind.ZOMBIE, Items.ZOMBIE_HEAD, "Превратить в зомби", "Здоровье зомби и горение на солнце, 30 секунд")));
+                verdict(king, p, Kind.SHRINK, Items.SLIME_BALL, "Уменьшение игрока", "Миниатюрный размер на 30 секунд"),
+                verdict(king, p, Kind.CHICKEN, Items.CHICKEN, "Превращение в курицу", "Здоровье курицы на 30 секунд"),
+                verdict(king, p, Kind.ZOMBIE, Items.ZOMBIE_HEAD, "Превращение в зомби", "Здоровье зомби и горение на солнце, 30 секунд")));
     }
 
     private Menus.Button verdict(ServerPlayer king, ServerPlayer p, Kind kind, net.minecraft.world.item.Item icon,
@@ -81,6 +81,7 @@ final class Justice {
         }
         sentenced.put(p.getUUID(), now + 30 * 20);
         switch (kind) {
+            case FINE -> Abilities.tell(p, "Штраф: " + game.economy().fine(p.getUUID(), 20) + " МВ");
             case JAIL -> jail(p, 20);
             case SHAME -> {
                 game.abilities().shame(p.getUUID(), 60);
@@ -258,7 +259,7 @@ final class Justice {
             } else {
                 disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
                 disguise.proxy().setYRot(p.getYRot());
-                if (disguise.proxy().isOnFire() && !p.isOnFire()) p.setSecondsOnFire(8);
+                if (disguise.proxy().isOnFire() && !p.isOnFire()) p.setRemainingFireTicks(8 * 20);
             }
         }
         cells.values().removeIf(c -> c.until() <= now);
