@@ -47,6 +47,7 @@ public final class KingMod implements ModInitializer {
         instance = this;
         RoyalItems.init();
         PayloadTypeRegistry.clientboundPlay().register(HudPayload.TYPE, HudPayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(DisguisePayload.TYPE, DisguisePayload.CODEC);
 
         UseEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
             if (level.isClientSide() || hand != InteractionHand.MAIN_HAND || game == null
