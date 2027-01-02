@@ -262,7 +262,7 @@ final class Justice {
                 disguise.proxy().setYRot(p.getYRot());
                 if (disguise.proxy().getType() == EntityTypes.ZOMBIE) {
                     // Переносим горение только тогда, когда сам зомби действительно горит.
-                    // Ванильная логика моба уже учитывает ночь, дождь и блоки над головой.
+                    // Ванильная логика зомби учитывает ночь, дождь и блоки над головой.
                     if (!disguise.proxy().isOnFire()) {
                         p.setRemainingFireTicks(0);
                     } else {
