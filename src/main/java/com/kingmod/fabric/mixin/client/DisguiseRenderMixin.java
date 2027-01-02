@@ -8,22 +8,23 @@ import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.state.AvatarRenderState;
-import net.minecraft.client.renderer.entity.state.EntityRenderState;
+import net.minecraft.client.renderer.entity.state.ChickenRenderState;
 import net.minecraft.client.renderer.entity.state.LivingEntityRenderState;
+import net.minecraft.client.renderer.entity.state.ZombieRenderState;
 import net.minecraft.client.renderer.state.level.CameraRenderState;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.world.entity.EntityTypes;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.animal.chicken.ChickenVariants;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Подменяет только отрисовку модели аватара. Сам игрок остаётся обычным Player:
- * сущность моба создаётся локально только как источник модели и не добавляется в мир.
+ * Подменяет только модель в клиентском конвейере отрисовки аватара.
+ * Состояние модели создаётся напрямую: временные сущности не создаются,
+ * не получают ID и никогда не добавляются в игровой мир.
  */
 @Mixin(LivingEntityRenderer.class)
 abstract class DisguiseRenderMixin {
@@ -36,37 +37,74 @@ abstract class DisguiseRenderMixin {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) return;
 
-        Entity playerEntity = minecraft.level.getEntity(avatarState.id);
-        if (!(playerEntity instanceof Player player)) return;
+        var playerEntity = minecraft.level.getEntity(avatarState.id);
+        if (!(playerEntity instanceof Player)) return;
 
-        int disguise = KingModClient.disguiseType(player.getUUID());
+        int disguise = KingModClient.disguiseType(((Player) playerEntity).getUUID());
         if (disguise == 0) return;
 
-        Entity mobModelSource = (disguise == 1 ? EntityTypes.CHICKEN : EntityTypes.ZOMBIE)
-                .create(minecraft.level, EntitySpawnReason.LOAD);
-        if (mobModelSource == null) return;
-
-        mobModelSource.setPos(player.getX(), player.getY(), player.getZ());
-        mobModelSource.setYRot(player.getYRot());
-        mobModelSource.setXRot(player.getXRot());
-        if (mobModelSource instanceof LivingEntity mobLiving) {
-        }
-
         EntityRenderDispatcher dispatcher = minecraft.getEntityRenderDispatcher();
-        EntityRenderState mobState = dispatcher.extractEntity(mobModelSource, 0.0F);
-        if (mobState instanceof LivingEntityRenderState livingState) {
-            livingState.ageInTicks = state.ageInTicks;
-            livingState.bodyRot = state.bodyRot;
-            livingState.xRot = state.xRot;
-            livingState.yRot = state.yRot;
-            livingState.walkAnimationPos = state.walkAnimationPos;
-            livingState.walkAnimationSpeed = state.walkAnimationSpeed;
-            livingState.lightCoords = state.lightCoords;
-            livingState.hasRedOverlay = state.hasRedOverlay;
+        LivingEntityRenderState disguiseState;
+
+        if (disguise == 1) {
+            ChickenRenderState chickenState = new ChickenRenderState();
+            kingmod$copyLivingState(state, chickenState, EntityTypes.CHICKEN);
+            chickenState.variant = minecraft.level.registryAccess()
+                    .lookupOrThrow(Registries.CHICKEN_VARIANT)
+                    .getOrThrow(ChickenVariants.DEFAULT)
+                    .value();
+            chickenState.flap = state.ageInTicks * 0.1F;
+            chickenState.flapSpeed = Math.min(1.0F, Math.max(0.0F, state.walkAnimationSpeed));
+            disguiseState = chickenState;
+        } else if (disguise == 2) {
+            ZombieRenderState zombieState = new ZombieRenderState();
+            kingmod$copyLivingState(state, zombieState, EntityTypes.ZOMBIE);
+            zombieState.isAggressive = false;
+            zombieState.isConverting = false;
+            disguiseState = zombieState;
+        } else {
+            return;
         }
 
-        EntityRenderer renderer = dispatcher.getRenderer(mobState);
-        renderer.submit(mobState, poseStack, collector, camera);
+        EntityRenderer renderer = dispatcher.getRenderer(disguiseState);
+        renderer.submit(disguiseState, poseStack, collector, camera);
         ci.cancel();
+    }
+
+    private static void kingmod$copyLivingState(LivingEntityRenderState source,
+                                                 LivingEntityRenderState target,
+                                                 net.minecraft.world.entity.EntityType<?> type) {
+        target.entityType = type;
+        target.x = source.x;
+        target.y = source.y;
+        target.z = source.z;
+        target.ageInTicks = source.ageInTicks;
+        target.boundingBoxWidth = source.boundingBoxWidth;
+        target.boundingBoxHeight = source.boundingBoxHeight;
+        target.eyeHeight = source.eyeHeight;
+        target.distanceToCameraSq = source.distanceToCameraSq;
+        target.isInvisible = source.isInvisible;
+        target.isDiscrete = source.isDiscrete;
+        // Превращение визуальное: не показываем огонь от состояния моба.
+        target.displayFireAnimation = false;
+        target.lightCoords = source.lightCoords;
+        target.outlineColor = source.outlineColor;
+        target.bodyRot = source.bodyRot;
+        target.xRot = source.xRot;
+        target.yRot = source.yRot;
+        target.walkAnimationPos = source.walkAnimationPos;
+        target.walkAnimationSpeed = source.walkAnimationSpeed;
+        target.scale = source.scale;
+        target.ageScale = source.ageScale;
+        target.deathTime = source.deathTime;
+        target.hasRedOverlay = source.hasRedOverlay;
+        target.isAutoSpinAttack = source.isAutoSpinAttack;
+        target.isFullyFrozen = source.isFullyFrozen;
+        target.isInvisibleToPlayer = source.isInvisibleToPlayer;
+        target.isInWater = source.isInWater;
+        target.isUpsideDown = source.isUpsideDown;
+        target.isBaby = false;
+        target.pose = source.pose;
+        target.shadowRadius = source.shadowRadius;
     }
 }
