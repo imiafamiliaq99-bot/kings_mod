@@ -2,7 +2,7 @@ package com.kingmod.core;
 
 import java.util.*;
 
-/** Повременная оплата: не больше заданного числа выплат за одно правление. */
+/** Повременная оплата: не больше заданного числа выплат за один расчётный период. */
 public final class Wages {
     public enum Job {
         SERVANT, BODYGUARD, PORTER
@@ -14,10 +14,10 @@ public final class Wages {
     public Wages(Economy economy) { this.economy = economy; }
 
     /** Вызывается раз в секунду службы. Возвращает выплаченную сумму или 0. */
-    public int second(Job job, UUID player, long reignId, int needed, int reward, int maxPayments) {
-        int total = seconds.merge(job + "-" + reignId + "-" + player, 1, Integer::sum);
+    public int second(Job job, UUID player, long period, int needed, int reward, int maxPayments) {
+        int total = seconds.merge(job + "-" + period + "-" + player, 1, Integer::sum);
         if (total % needed != 0 || total / needed > maxPayments) return 0;
-        String key = "wage-" + job + "-" + reignId + "-" + player + "-" + total / needed;
+        String key = "wage-" + job + "-" + period + "-" + player + "-" + total / needed;
         return economy.rewardOnce(key, player, reward) ? reward : 0;
     }
 }

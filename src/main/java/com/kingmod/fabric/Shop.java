@@ -172,7 +172,7 @@ final class Shop {
         for (ServerPlayer p : game.server().getPlayerList().getPlayers()) {
             if (p == king) continue;
             buttons.add(new Menus.Button(Items.PLAYER_HEAD, "Чаевые: " + p.getGameProfile().name(),
-                    "10 МВ, раз за правление", () -> tip(king, p)));
+                    "10 МВ, раз в " + game.config().payPeriodMinutes() + " мин", () -> tip(king, p)));
         }
         Menus.open(king, "Казна: " + game.economy().treasury() + " МВ", buttons);
     }
@@ -185,7 +185,7 @@ final class Shop {
     }
 
     void tip(ServerPlayer king, ServerPlayer to) {
-        String key = game.monarchy().reignId() + "-" + to.getUUID();
+        String key = game.period() + "-" + to.getUUID();
         if (!game.monarchy().isKing(king.getUUID()) || king == to || tipped.contains(key)) return;
         if (game.economy().payFromTreasury(to.getUUID(), 10)) {
             tipped.add(key);

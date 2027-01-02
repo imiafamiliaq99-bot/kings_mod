@@ -186,7 +186,7 @@ final class Abilities {
         return hat == null ? null : hat.item();
     }
 
-    void tick(ServerPlayer king, long reignId) {
+    void tick(ServerPlayer king, long period) {
         now++;
         following.values().removeIf(until -> until <= now);
         Iterator<Map.Entry<UUID, Integer>> orderIterator = orders.entrySet().iterator();
@@ -253,24 +253,24 @@ final class Abilities {
             if ((servant || following.containsKey(id)) && now % 5 == 0 && (ride == null || !ride.mount().equals(id))) {
                 follow(p, king);
             }
-            if (now % 20 == 0) second(p, king, reignId);
+            if (now % 20 == 0) second(p, king, period);
         }
         if (now % 20 == 0) labels();
     }
 
-    private void second(ServerPlayer p, ServerPlayer king, long reignId) {
+    private void second(ServerPlayer p, ServerPlayer king, long period) {
         UUID id = p.getUUID();
         boolean near = p.level() == king.level() && p.distanceTo(king) <= 8;
         int paid = 0;
         if (near && court.has(id, Role.SERVANT)) {
-            paid += wages.second(Wages.Job.SERVANT, id, reignId, config.serviceSeconds(),
+            paid += wages.second(Wages.Job.SERVANT, id, period, config.serviceSeconds(),
                     config.serviceReward(), config.servicePaymentsPerReign());
         }
         if (near && court.has(id, Role.BODYGUARD)) {
-            paid += wages.second(Wages.Job.BODYGUARD, id, reignId, 30, 10, 1);
+            paid += wages.second(Wages.Job.BODYGUARD, id, period, 30, 10, 1);
         }
         if (ride != null && ride.mount().equals(id)) {
-            paid += wages.second(Wages.Job.PORTER, id, reignId, 10, 8, 1);
+            paid += wages.second(Wages.Job.PORTER, id, period, 10, 8, 1);
         }
         if (paid > 0) tell(p, "Жалованье: +" + paid + " МВ");
         if (near && p.distanceTo(king) <= 5 && now >= greeted.getOrDefault(id, 0)) {
@@ -357,6 +357,8 @@ final class Abilities {
         return "Подданный";
     }
 
+    void newPeriod() { confirmedOrders.clear(); }
+
     /** Смена короля. */
     void reset() {
         stopRide();
@@ -365,7 +367,6 @@ final class Abilities {
         following.clear();
         orders.clear();
         hats.clear();
-        confirmedOrders.clear();
         greeted.clear();
         bowDeadlines.clear();
         bowedForOrder.clear();

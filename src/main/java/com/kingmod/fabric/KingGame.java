@@ -7,6 +7,7 @@ import com.kingmod.core.RoyalEvent;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import com.kingmod.core.KingConfig;
 import com.kingmod.core.Monarchy;
+import com.kingmod.core.PayPeriod;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Properties;
@@ -41,6 +42,7 @@ final class KingGame {
     private final KingChallenges challenges;
     private Human human;
     private int ticks;
+    private long period, stipendPeriod;
 
     KingGame(MinecraftServer server) {
         this.server = server;
@@ -53,6 +55,8 @@ final class KingGame {
             throw new IllegalStateException("Не удалось прочитать " + dataFile, e);
         }
         this.economy = Economy.load(data);
+        this.period = currentPeriod();
+        this.stipendPeriod = Long.parseLong(data.getProperty("stipendPeriod", "-1"));
         long lastReign = Long.parseLong(data.getProperty("reignId", "0"));
         this.monarchy = new Monarchy(config, new Random(), lastReign, this::onKingChanged);
         this.abilities = new Abilities(server, config, economy);
@@ -68,6 +72,25 @@ final class KingGame {
     }
 
     Abilities abilities() { return abilities; }
+
+    /** Номер текущего 10-минутного (по умолчанию) окна лимитов. */
+    long period() { return period; }
+
+    private long currentPeriod() { return PayPeriod.of(System.currentTimeMillis(), config.payPeriodMinutes()); }
+
+    /** Новое окно сбрасывает лимиты; казна пополняется один раз за окно, пока есть король. */
+    private void updatePeriod() {
+        long now = currentPeriod();
+        if (now != period) {
+            period = now;
+            quests.newPeriod();
+            abilities.newPeriod();
+        }
+        if (stipendPeriod != period && monarchy.king().isPresent()) {
+            stipendPeriod = period;
+            economy.stipend(config.treasuryStipend(), config.treasuryStipendCap());
+        }
+    }
     Quests quests() { return quests; }
     Shop shop() { return shop; }
     MinecraftServer server() { return server; }
@@ -124,6 +147,7 @@ final class KingGame {
         full.setProperty("maxTip", Integer.toString(d.maxTip()));
         full.setProperty("eventIntervalSeconds", Integer.toString(d.eventIntervalSeconds()));
         full.setProperty("eventChance", Double.toString(d.eventChance()));
+        full.setProperty("payPeriodMinutes", Integer.toString(d.payPeriodMinutes()));
         for (RoyalEvent e : RoyalEvent.values()) full.setProperty(EventScheduler.key(e), "10");
         full.putAll(p);
         if (!full.equals(p)) {
@@ -170,7 +194,8 @@ final class KingGame {
             RoyalItems.enforce(p, king, king ? null : abilities.hatFor(p.getUUID()));
         }
         ServerPlayer king = monarchy.king().map(server.getPlayerList()::getPlayer).orElse(null);
-        abilities.tick(king, monarchy.reignId());
+        updatePeriod();
+        abilities.tick(king, period);
         quests.tick(king);
         shop.tick();
         custom.tick(king);
@@ -205,7 +230,6 @@ final class KingGame {
 
     private void onKingChanged(UUID previous, UUID current) {
         if (abilities != null) abilities.reset();
-        if (quests != null) quests.newReign();
         if (justice != null) justice.amnesty();
         if (previous != null) {
             ServerPlayer old = server.getPlayerList().getPlayer(previous);
@@ -214,7 +238,6 @@ final class KingGame {
         if (current == null) return;
         ServerPlayer crowned = server.getPlayerList().getPlayer(current);
         if (crowned != null) Events.coronation(crowned);
-        economy.stipend(config.treasuryStipend(), config.treasuryStipendCap());
         String king = name(current);
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             p.connection.send(new ClientboundSetTitleTextPacket(Component.literal("НОВЫЙ КОРОЛЬ:")));
@@ -228,6 +251,7 @@ final class KingGame {
         Properties data = economy.save();
         data.setProperty("treasury", Long.toString(economy.treasury() + custom.reserved()));
         data.setProperty("reignId", Long.toString(monarchy.reignId()));
+        data.setProperty("stipendPeriod", Long.toString(stipendPeriod));
         decrees.save(data);
         try {
             EconomyStore.save(dataFile, data);

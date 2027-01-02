@@ -32,7 +32,7 @@ final class Quests {
 
     private final KingGame game;
     private final QuestBoard board;
-    private final Set<String> assignedThisReign = new HashSet<>();
+    private final Set<String> assignedThisPeriod = new HashSet<>();
     private final Map<UUID, Integer> bonus = new HashMap<>();
     private final Map<UUID, Integer> cookBaseline = new HashMap<>();
     private final Map<UUID, Boolean> sneaking = new HashMap<>();
@@ -90,11 +90,11 @@ final class Quests {
     boolean assign(ServerPlayer king, ServerPlayer p, QuestType type, int extra) {
         UUID id = p.getUUID();
         if (p == king || !game.monarchy().isKing(king.getUUID())) return false;
-        if (assignedThisReign.contains(id + "-" + type) || !board.assign(nextId++, type, id)) {
+        if (assignedThisPeriod.contains(id + "-" + type) || !board.assign(nextId++, type, id)) {
             Abilities.tell(king, p.getGameProfile().name() + ": уже есть поручение или это уже назначалось");
             return false;
         }
-        assignedThisReign.add(id + "-" + type);
+        assignedThisPeriod.add(id + "-" + type);
         bonus.put(id, extra);
         cookBaseline.put(id, cookedTotal(p));
         towers.remove(id);
@@ -147,7 +147,7 @@ final class Quests {
     }
 
     private void pay(ServerPlayer p, String job, int reward) {
-        String key = "job-" + job + "-" + game.monarchy().reignId() + "-" + p.getUUID();
+        String key = "job-" + job + "-" + game.period() + "-" + p.getUUID();
         if (game.economy().rewardOnce(key, p.getUUID(), reward)) Abilities.tell(p, "Работа выполнена: +" + reward + " МВ");
     }
 
@@ -258,8 +258,8 @@ final class Quests {
         Abilities.tell(p, (had ? "Вы уволились: " : "Вы приняты: ") + name);
     }
 
-    void newReign() {
-        assignedThisReign.clear();
+    void newPeriod() {
+        assignedThisPeriod.clear();
         cooked.clear();
         jesterBows.clear();
     }

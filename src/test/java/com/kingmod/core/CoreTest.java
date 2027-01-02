@@ -72,9 +72,9 @@ public final class CoreTest {
         Wages w = new Wages(we);
         int paid = 0;
         for (int i = 0; i < 300; i++) paid += w.second(Wages.Job.SERVANT, a, 1, 30, 5, 2);
-        check(paid == 10 && we.balance(a) == 10, "лимит выплат слуге за правление");
+        check(paid == 10 && we.balance(a) == 10, "лимит выплат слуге за период");
         for (int i = 0; i < 30; i++) w.second(Wages.Job.SERVANT, a, 2, 30, 5, 2);
-        check(we.balance(a) == 15, "новое правление — новые выплаты");
+        check(we.balance(a) == 15, "новый период — новые выплаты");
 
         Monarchy forced = new Monarchy(cfg, new Random(2), 0, (old, now) -> {});
         forced.join(a);
@@ -124,6 +124,9 @@ public final class CoreTest {
             if (good.item().endsWith("gold_ingot") || good.item().endsWith("diamond")) check(unit > QuestType.VALUABLE.reward, "не фармится данью: " + good.name());
             if (good.item().endsWith("ender_pearl")) check(unit * 5 > QuestType.MOB_LOOT.reward, "не фармится трофеями");
         }
+
+        check(PayPeriod.of(599_999, 10) == 0 && PayPeriod.of(600_000, 10) == 1, "период 10 минут");
+        check(KingConfig.defaults().payPeriodMinutes() == 10, "период по умолчанию");
 
         System.out.println("OK: " + checks + " проверок пройдено");
     }
