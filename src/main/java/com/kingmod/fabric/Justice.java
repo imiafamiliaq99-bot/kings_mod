@@ -148,6 +148,7 @@ final class Justice {
 
     private void disguise(ServerPlayer p, EntityType<? extends Entity> type, int seconds) {
         clearDisguise(p.getUUID(), p);
+        restoreShrink(p);
         Entity proxy = type.create(p.level(), EntitySpawnReason.MOB_SUMMONED);
         if (proxy == null) {
             Abilities.tell(p, "Не удалось применить превращение");
