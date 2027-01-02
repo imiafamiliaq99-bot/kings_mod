@@ -260,7 +260,13 @@ final class Justice {
             } else {
                 disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
                 disguise.proxy().setYRot(p.getYRot());
-                if (disguise.proxy().isOnFire() && !p.isOnFire()) p.setRemainingFireTicks(8 * 20);
+                if (disguise.proxy().getType() == EntityTypes.ZOMBIE && !p.level().canSeeSky(p.blockPosition())) {
+                    // Под крышей зомби не горит: убираем огонь и у прокси, и у игрока.
+                    disguise.proxy().setRemainingFireTicks(0);
+                    p.setRemainingFireTicks(0);
+                } else if (disguise.proxy().isOnFire() && !p.isOnFire()) {
+                    p.setRemainingFireTicks(8 * 20);
+                }
             }
         }
         cells.values().removeIf(c -> c.until() <= now);
