@@ -130,16 +130,15 @@ final class Justice {
     }
 
     private void shrink(ServerPlayer p, int seconds) {
+        clearDisguise(p.getUUID(), p);
+        restoreShrink(p);
         var attribute = p.getAttribute(Attributes.SCALE);
         if (attribute == null) {
             Abilities.tell(p, "Уменьшение недоступно в этой версии игры");
             return;
         }
-        attribute.removeModifier(SHRINK_ID);
         attribute.addTransientModifier(new AttributeModifier(SHRINK_ID, -0.5,
                 AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
-        clearDisguise(p.getUUID(), p);
-        restoreShrink(p);
         shrunk.put(p.getUUID(), now + seconds * 20);
         Abilities.tell(p, "Король уменьшил вас на " + seconds + " секунд");
     }
@@ -237,7 +236,7 @@ final class Justice {
             ServerPlayer p = game.server().getPlayerList().getPlayer(entry.getKey());
             if (p != null) {
                 var attribute = p.getAttribute(Attributes.SCALE);
-                restoreShrink(p);
+                if (attribute != null) attribute.removeModifier(SHRINK_ID);
                 Abilities.tell(p, "Ваш обычный размер восстановлен");
             }
             return true;
@@ -249,7 +248,12 @@ final class Justice {
             Disguise disguise = entry.getValue();
             if (p == null || disguise.until() <= now || !p.isAlive() || !disguise.proxy().isAlive()) {
                 disguise.proxy().discard();
-                if (p != null) p.setInvisible(false);
+                if (p != null) {
+                    p.setInvisible(false);
+                    var maxHealth = p.getAttribute(Attributes.MAX_HEALTH);
+                    if (maxHealth != null) maxHealth.setBaseValue(disguise.oldMaxHealth());
+                    if (p.isAlive()) p.setHealth(Math.min(disguise.oldHealth(), p.getMaxHealth()));
+                }
                 it.remove();
             } else {
                 disguise.proxy().setPos(p.getX(), p.getY(), p.getZ());
